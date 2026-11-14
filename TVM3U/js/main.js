@@ -537,50 +537,49 @@ function parsearM3U(m3uContent) {
     var nombreCanal = "";
     var programaActual = "";
     var tvgName = "";
+    var userAgentTemporal = ""; // Variable para capturar la cabecera opcional
 
     for (var i = 0; i < lineas.length; i++) {
         var linea = lineas[i].trim();
 
         if (linea.startsWith("#EXTINF:")) {
-            // Intentar extraer el atributo tvg-name oficial si la lista lo incluye
             var matchTvgName = linea.match(/tvg-name="([^"]+)"/i);
             tvgName = matchTvgName ? matchTvgName[1] : "";
 
-            // Obtener el texto después de la coma (ej: "Las estrellas - El Chavo del 8" o "Las estrellas 270p")
             var partes = linea.split(",");
             var tituloCompleto = partes.slice(1).join(",").trim();
 
-            // Análisis inteligente para separar Canal y Programa
             if (tituloCompleto.indexOf(" - ") !== -1) {
-                // Si el título tiene formato "Canal - Programa" (ej: "Canal 2 - Noticiero")
                 var subPartes = tituloCompleto.split(" - ");
                 nombreCanal = subPartes[0].trim();
                 programaActual = subPartes.slice(1).join(" - ").trim();
             } else {
-                // Si es un nombre directo (ej: "Las estrellas 270p"), usamos tvgName si existe como canal,
-                // o separamos inteligentemente si contiene espacio y calidad
                 nombreCanal = tvgName || tituloCompleto;
-                programaActual = tituloCompleto; // O puedes definir un texto por defecto o dinámico
+                programaActual = tituloCompleto;
             }
 
+        } else if (linea.startsWith("#EXTVLCOPT:http-user-agent=")) {
+            // Extraer el User-Agent específico si la lista lo provee
+            userAgentTemporal = linea.replace("#EXTVLCOPT:http-user-agent=", "").trim();
+
         } else if (linea.length > 0 && !linea.startsWith("#")) {
-            // Guardamos el canal con sus campos separados
             canales.push({
                 nombre: nombreCanal || ("Canal " + (canales.length + 1)),
                 programa: programaActual || "Transmisión en vivo",
-                url: linea
+                url: linea,
+                userAgent: userAgentTemporal // Guardar la cabecera por canal
             });
 
             // Limpiar variables para el siguiente canal
             nombreCanal = "";
             programaActual = "";
             tvgName = "";
+            userAgentTemporal = "";
         }
     }
 
     return canales;
 }
-
 
 // ======================================================
 // RENDERIZAR CANALES (Solo muestra el nombre del canal)
@@ -821,7 +820,7 @@ function actualizarSeleccionVisual() {
 
 
 // ======================================================
-// REPRODUCIR CANAL
+// REPRODUCIR CANAL (Actualizado con soporte para User-Agent)
 // ======================================================
 
 function reproducirCanal(streamUrl) {
@@ -831,10 +830,15 @@ function reproducirCanal(streamUrl) {
     indiceReproduciendo = indiceSeleccionado;
 
     var canalActual = listaCanales[indiceReproduciendo];
+    var userAgentCustom = ""; // Variable para la cabecera opcional
+
     if (canalActual) {
         // LIMPIEZA PREVENTIVA: Borramos los datos viejos para que canales sin EPG no hereden info anterior
         canalActual.programa = "Transmisión en vivo";
         canalActual.horario = "";
+
+        // Capturamos el User-Agent específico si el canal lo tiene definido en el M3U
+        userAgentCustom = canalActual.userAgent || "";
 
         // Mostramos el OSD limpio de inmediato con el nombre del canal
         mostrarOSD(indiceReproduciendo + 1, canalActual.nombre, "Cargando programa...", "");
@@ -852,8 +856,8 @@ function reproducirCanal(streamUrl) {
         }
     }
 
-    // 2. Si es M3U8 directo...
-    lanzarAVPlay(streamUrl);
+    // 2. Si es M3U8 directo... pasamos la URL y el User-Agent capturado
+    lanzarAVPlay(streamUrl, userAgentCustom);
 }
 // ======================================================
 // OSD (Actualizado para separar Programa y Horario)
@@ -1012,13 +1016,16 @@ function manejadorSalidaTriplePulsacion() {
         }
     }
 }
-function lanzarAVPlay(urlFinal) {
+// ======================================================
+// LANZAR AVPLAY (Actualizado con User-Agent, Referer y Origin)
+// ======================================================
+
+function lanzarAVPlay(urlFinal, userAgentCustom) {
     prepararAVPlay();
 
     var canalActual = listaCanales[indiceSeleccionado];
     var nombreCanal = canalActual ? canalActual.nombre : "Canal";
 
-    // Mostramos el OSD inicial de inmediato con el nombre del canal
     mostrarOSD(indiceSeleccionado + 1, nombreCanal, "Cargando programa...");
 
     if (typeof webapis !== "undefined" && webapis.avplay) {
@@ -1033,24 +1040,31 @@ function lanzarAVPlay(urlFinal) {
             webapis.avplay.open(urlFinal);
             webapis.avplay.setDisplayRect(0, 0, window.innerWidth || 1920, window.innerHeight || 1080);
 
+            // CONFIGURACIÓN DE CABECERAS HTTP PARA TIZEN AVPLAY
+            var agentToUse = userAgentCustom || "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+            var targetOrigin = "https://www.vivamediosni.com";
+
+            try {
+                // Inyectamos User-Agent, Referer y Origin simulando el navegador de PC que aprobó la prueba
+                webapis.avplay.setProperty("CUSTOM_HTTP_HEADER", "User-Agent:" + agentToUse + "\r\nReferer:" + targetOrigin + "/\r\nOrigin:" + targetOrigin);
+                console.log("Cabeceras HTTP aplicadas correctamente a AVPlay.");
+            } catch (propErr) {
+                console.warn("No se pudieron establecer las propiedades HTTP personalizadas en AVPlay:", propErr);
+            }
+
             var listener = {
                 onbufferingstart: function () {
                     console.log("Cargando buffer...");
                 },
                 onbufferingcomplete: function () {
-                    console.log("Buffer listo. Esperando metadatos del stream...");
-                    
-                    // Simulación / Espera de metadatos reales del stream (como hace VLC a los pocos segundos)
+                    console.log("Buffer listo.");
                     setTimeout(function() {
-                        // Si el canal tiene una descripción o programa real en la lista, úsalo; 
-                        // de lo contrario, puedes extraer metadatos si el stream los emite.
                         if (canalActual && canalActual.programa && canalActual.programa !== canalActual.nombre) {
                             actualizarProgramaEnVivo(canalActual.programa);
                         } else {
-                            // Si el flujo emitió información de programa tras conectar:
                             actualizarProgramaEnVivo(nombreCanal + " (En vivo)");
                         }
-                    }, 30000); // Espera 3 segundos tal como lo hace VLC al sintonizar
+                    }, 3000);
                 },
                 onerror: function (error) {
                     console.error("Error en AVPlay:", error);
@@ -1078,24 +1092,6 @@ function lanzarAVPlay(urlFinal) {
             videoElement.play().catch(function (err) {
                 console.log("Interacción requerida:", err);
             });
-
-            // Escuchar pistas de metadatos temporales (ID3 / Timed Metadata en HLS)
-            videoElement.onloadedmetadata = function() {
-                setTimeout(function() {
-                    if (videoElement.textTracks && videoElement.textTracks.length > 0) {
-                        for (var i = 0; i < videoElement.textTracks.length; i++) {
-                            videoElement.textTracks[i].oncuechange = function(e) {
-                                if (this.activeCues && this.activeCues.length > 0) {
-                                    actualizarProgramaEnVivo(this.activeCues[0].text);
-                                }
-                            };
-                        }
-                    } else {
-                        // Si no hay metadatos automáticos en el navegador, aplicamos el retardo de 3 segundos igual que VLC
-                        actualizarProgramaEnVivo(canalActual.programa !== canalActual.nombre ? canalActual.programa : "Transmisión en curso");
-                    }
-                }, 30000);
-            };
         }
     }
 }
