@@ -860,10 +860,10 @@ function reproducirCanal(streamUrl) {
     lanzarAVPlay(streamUrl, userAgentCustom);
 }
 // ======================================================
-// OSD (Actualizado para separar Programa y Horario)
+// OSD (Actualizado para mostrar Programa Actual y Siguiente)
 // ======================================================
 
-function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto) {
+function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, siguienteTexto) {
     var banner = document.getElementById("osd-banner");
     var numEl = document.getElementById("osd-number");
     var titleEl = document.getElementById("osd-title");
@@ -879,12 +879,18 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto) {
     titleEl.innerText = nombreCanal;
 
     if (programEl) {
-        // Mostramos el programa principal arriba y el horario limpio justo debajo
+        var contenidoHtml = nombrePrograma;
+        
         if (horarioTexto) {
-            programEl.innerHTML = nombrePrograma + '<br><span style="font-size: 15px; color: #888;">' + horarioTexto + '</span>';
-        } else {
-            programEl.innerText = nombrePrograma;
+            contenidoHtml += '<br><span style="font-size: 15px; color: #888;">' + horarioTexto + '</span>';
         }
+        
+        // Añadir el siguiente programa justo abajo en un color más tenue
+        if (siguienteTexto) {
+            contenidoHtml += '<br><span style="font-size: 14px; color: #aaa; margin-top: 4px; display: inline-block;">Próximo: ' + siguienteTexto + '</span>';
+        }
+
+        programEl.innerHTML = contenidoHtml;
     }
 
     // Mostramos el banner
@@ -1017,7 +1023,7 @@ function manejadorSalidaTriplePulsacion() {
     }
 }
 // ======================================================
-// LANZAR AVPLAY (Actualizado con User-Agent, Referer y Origin)
+// LANZAR AVPLAY (Usando Proxy en la nube para canales protegidos)
 // ======================================================
 
 function lanzarAVPlay(urlFinal, userAgentCustom) {
@@ -1028,6 +1034,13 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
 
     mostrarOSD(indiceSeleccionado + 1, nombreCanal, "Cargando programa...");
 
+    // Si el enlace pertenece a BunnyCDN o requiere cabeceras especiales que Tizen bloquea,
+    // lo ruteamos a través de nuestro proxy en Render para que inyecte los headers por backend.
+    var urlParaReproducir = urlFinal;
+    if (urlFinal.indexOf("cdn.vivamediosni.com") !== -1) {
+        urlParaReproducir = "https://proxy-dailymotion-tv.onrender.com/api/stream?url=" + encodeURIComponent(urlFinal);
+    }
+
     if (typeof webapis !== "undefined" && webapis.avplay) {
         try {
             webapis.avplay.stop();
@@ -1037,20 +1050,8 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
         }
 
         try {
-            webapis.avplay.open(urlFinal);
+            webapis.avplay.open(urlParaReproducir);
             webapis.avplay.setDisplayRect(0, 0, window.innerWidth || 1920, window.innerHeight || 1080);
-
-            // CONFIGURACIÓN DE CABECERAS HTTP PARA TIZEN AVPLAY
-            var agentToUse = userAgentCustom || "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
-            var targetOrigin = "https://www.vivamediosni.com";
-
-            try {
-                // Inyectamos User-Agent, Referer y Origin simulando el navegador de PC que aprobó la prueba
-                webapis.avplay.setProperty("CUSTOM_HTTP_HEADER", "User-Agent:" + agentToUse + "\r\nReferer:" + targetOrigin + "/\r\nOrigin:" + targetOrigin);
-                console.log("Cabeceras HTTP aplicadas correctamente a AVPlay.");
-            } catch (propErr) {
-                console.warn("No se pudieron establecer las propiedades HTTP personalizadas en AVPlay:", propErr);
-            }
 
             var listener = {
                 onbufferingstart: function () {
@@ -1088,7 +1089,7 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
         // Modo navegador web PC (HTML5 video)
         var videoElement = document.getElementById("htmlvideo");
         if (videoElement) {
-            videoElement.src = urlFinal;
+            videoElement.src = urlParaReproducir;
             videoElement.play().catch(function (err) {
                 console.log("Interacción requerida:", err);
             });
@@ -1208,12 +1209,11 @@ function obtenerProgramaActualParaCanal(urlCanal) {
     var requestId = ++currentEpgRequestId;
     var canalTarget = indiceReproduciendo;
 
-    //var urlServidorEPG = "http://localhost:3000/api/epg?url=" + encodeURIComponent(urlCanal); // O tu URL de Render
     var urlServidorEPG = "https://proxy-dailymotion-tv.onrender.com/api/epg?url=" + encodeURIComponent(urlCanal);
 
     if (listaCanales[canalTarget]) {
         var canal = listaCanales[canalTarget];
-        mostrarOSD(canalTarget + 1, canal.nombre, "Cargando programa...", "");
+        mostrarOSD(canalTarget + 1, canal.nombre, "Cargando programa...", "", "");
     }
 
     fetch(urlServidorEPG)
@@ -1228,21 +1228,30 @@ function obtenerProgramaActualParaCanal(urlCanal) {
             var nombrePrograma = (data && data.programa) ? data.programa : "Transmisión en vivo";
             var horaInicio = (data && data.inicio) ? data.inicio : "";
             var horaFin = (data && data.fin) ? data.fin : "";
+            
+            // Capturamos el siguiente programa y su hora de inicio que devuelve el servidor
+            var sigPrograma = (data && data.siguientePrograma) ? data.siguientePrograma : "";
+            var sigInicio = (data && data.siguienteInicio) ? data.siguienteInicio : "";
 
-            // Formato ordenado: Nombre del programa arriba, horario abajo (ej. "21:30 - 22:40")
             var horarioTexto = "";
             if (horaInicio && horaFin) {
                 horarioTexto = horaInicio + " - " + horaFin;
+            }
+
+            var siguienteTexto = "";
+            if (sigPrograma) {
+                siguienteTexto = sigPrograma + (sigInicio ? " (" + sigInicio + ")" : "");
             }
             
             if (listaCanales[canalTarget]) {
                 listaCanales[canalTarget].programa = nombrePrograma;
                 listaCanales[canalTarget].horario = horarioTexto;
+                listaCanales[canalTarget].siguiente = siguienteTexto;
                 
                 var canal = listaCanales[canalTarget];
 
                 if (canalTarget === indiceReproduciendo) {
-                    mostrarOSD(canalTarget + 1, canal.nombre, nombrePrograma, horarioTexto);
+                    mostrarOSD(canalTarget + 1, canal.nombre, nombrePrograma, horarioTexto, canal.siguiente);
                 }
             }
         })
@@ -1251,11 +1260,10 @@ function obtenerProgramaActualParaCanal(urlCanal) {
             console.log("Error al consultar EPG:", err);
             if (listaCanales[canalTarget] && canalTarget === indiceReproduciendo) {
                 var canal = listaCanales[canalTarget];
-                mostrarOSD(canalTarget + 1, canal.nombre, "Transmisión en vivo", "");
+                mostrarOSD(canalTarget + 1, canal.nombre, "Transmisión en vivo", "", "");
             }
         });
 }
-
 async function cargarEPG(urlCanal) {
     try {
         const response = await fetch(`https://proxy-dailymotion-tv.onrender.com/api/epg?url=${encodeURIComponent(urlCanal)}`);

@@ -9,8 +9,8 @@ bnsQwuxx0w==</DigestValue>
 </Reference>
 <Reference URI="Lista%2Fcustom_url.m3u">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>tDLWyeu44Bypfn9hc/TV/8ewNLDYPl3JGnerSirUqriaOZ3/eiyM/9FrVsmbORvOCS97quxpw2D6
-kNOJ0/eIDQ==</DigestValue>
+<DigestValue>OibsQO/eQz9mKEsPUfMhU1hrNK3b6CVtCXdcSXlvjOP0gxKCpxr2K+gVDvlcWn7Z8CaR9jgddbF0
+WRgw95k6WA==</DigestValue>
 </Reference>
 <Reference URI="README.md">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -24,8 +24,8 @@ b+dJt7TX8g==</DigestValue>
 </Reference>
 <Reference URI="author-signature.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>bb057NT8wHc2fvgOaBbiuGP9cXW3DrqqDV9HEsMXmHPMP8gxDV0tSuelbtnJXl69ocVdIamAvDGb
-Ykb130kOYw==</DigestValue>
+<DigestValue>ArhTH1+nw5h6SOKlLGznlw69WZMo6vT/44tW8lWMFzk41Hd8QbiIBMG4T3revz9YdMslqaYvH/3e
+AY51m3DvLg==</DigestValue>
 </Reference>
 <Reference URI="config.xml">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
@@ -54,8 +54,8 @@ lXfElxcA/g==</DigestValue>
 </Reference>
 <Reference URI="js%2Fmain.js">
 <DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>
-<DigestValue>hL8ngaTv2KrnHVXG1QGtEPkD/AzC7fCA6NHJ2Py1NY8AWSntPqBw7elEUOoiV68odziQykkrNWce
-XiMYNsz59A==</DigestValue>
+<DigestValue>jF3tG0kXHDmtaxMi8aQ3wnVJChVA44wcqf4gOPAiKmHzkoG7rzh/OI4srHg59Q9Ca76HKLZMT5xV
+nvH8jptNYA==</DigestValue>
 </Reference>
 <Reference URI="#prop">
 <Transforms>
@@ -67,11 +67,11 @@ GyvKX9Snig==</DigestValue>
 </Reference>
 </SignedInfo>
 <SignatureValue>
-hSUpAJArZEurKX5P1FOt5dThtM7xb2jNyORw2CLv4KQg73DOZw42NxZmxEcBR0ed5IYlLwcSh9X6
-omqIhuhA6rCMyLurMWsMD0QdCbSyoj+Lqckbvysl9r5Z2dLgDNEyuTGbwyFr8w12HlvUo5/ZmLYo
-33QXVXmkEZLXAq2I8S584kg8934bVWVJTO0iColf84WNt7fyRsnJOKx4RCtmYycmvNGIv05rA1lY
-88lRXFvjDzz24AtFBgNuRKmDqEGQBxJ7J3DiJ/QNh6QP6uGTeR0vCqDZsZerJ+BEmD1E5T0q1/KT
-/G+v9SK7iS3gWAiuvJ2FivjEdYHvOxJSmKYOPg==
+YOpwqWoDqs45hvvjRcuj9C2Q6QcI5QFi/S7SfUNej78cICpU5OtCGqMeZRgcKsMiUZYvvC67MLNV
+2w7YGUSc/1Hd3o/Ov8JrO+vZPTW+Cx+T48QX0W2fb4YMCLwROPMjFyH9QSbLqPbCj3v6iWnSZim+
+imrzKtMPkyHkAtz8g2NRN17IFRR5N8k/w+OqIhKqSIqpEZ+FxV3Fuj/9ttPqn8yho1WtEMimsbxN
+4Yv23wunWu3Uo43lf7VU1YOW9Iy9e1UUkHyVvZIYaRtO6RJngbUuIKEk7jj1AuPMkRr0rKefHeHm
+jEKGe3Lb0b66sEyd1v2vd8ZdK/3UUn9/nmXL+A==
 </SignatureValue>
 <KeyInfo>
 <X509Data>
