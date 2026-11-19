@@ -755,10 +755,10 @@ function mostrarLista() {
             clearTimeout(osdTimeout);
         }
 
-        // Al abrir la lista, mostramos el canal en reproducción con su programa y su horario guardado
+        // Al abrir la lista, mostramos el canal en reproducción con su programa, horario y el siguiente guardados
         if (listaCanales.length > 0 && listaCanales[indiceReproduciendo]) {
             var c = listaCanales[indiceReproduciendo];
-            mostrarOSD(indiceReproduciendo + 1, c.nombre, c.programa || "Transmisión en vivo", c.horario || "");
+            mostrarOSD(indiceReproduciendo + 1, c.nombre, c.programa || "Transmisión en vivo", c.horario || "", c.siguiente || "");
         }
     }
 }
