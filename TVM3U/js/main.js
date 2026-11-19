@@ -582,7 +582,7 @@ function parsearM3U(m3uContent) {
 }
 
 // ======================================================
-// RENDERIZAR CANALES (Solo muestra el nombre del canal)
+// RENDERIZAR CANALES (Muestra el número y el nombre del canal)
 // ======================================================
 
 function renderizarCanales(canales) {
@@ -602,8 +602,12 @@ function renderizarCanales(canales) {
     canales.forEach(function (canal, index) {
         var li = document.createElement("li");
 
-        // Asignamos únicamente el nombre limpio del canal
-        li.innerText = canal.nombre;
+        // Formateamos el número a dos dígitos (ej. 01, 02...)
+        var numCanal = index + 1;
+        var numFormateado = (numCanal < 10 ? "0" : "") + numCanal;
+
+        // Asignamos el número seguido del nombre del canal
+        li.innerText = numFormateado + " - " + canal.nombre;
 
         li.setAttribute("data-index", index);
 
@@ -1225,33 +1229,38 @@ function obtenerProgramaActualParaCanal(urlCanal) {
                 return;
             }
 
+            // Datos del programa actual
             var nombrePrograma = (data && data.programa) ? data.programa : "Transmisión en vivo";
             var horaInicio = (data && data.inicio) ? data.inicio : "";
             var horaFin = (data && data.fin) ? data.fin : "";
             
-            // Capturamos el siguiente programa y su hora de inicio que devuelve el servidor
+            // Datos del siguiente programa
             var sigPrograma = (data && data.siguientePrograma) ? data.siguientePrograma : "";
             var sigInicio = (data && data.siguienteInicio) ? data.siguienteInicio : "";
 
-            var horarioTexto = "";
+            // Horario estricto del programa ACTUAL
+            var horarioActualTexto = "";
             if (horaInicio && horaFin) {
-                horarioTexto = horaInicio + " - " + horaFin;
+                horarioActualTexto = horaInicio + " - " + horaFin;
             }
 
+            // Texto limpio para el próximo programa
             var siguienteTexto = "";
             if (sigPrograma) {
                 siguienteTexto = sigPrograma + (sigInicio ? " (" + sigInicio + ")" : "");
             }
             
             if (listaCanales[canalTarget]) {
+                // Guardamos los valores de forma limpia en el objeto del canal
                 listaCanales[canalTarget].programa = nombrePrograma;
-                listaCanales[canalTarget].horario = horarioTexto;
+                listaCanales[canalTarget].horario = horarioActualTexto;
                 listaCanales[canalTarget].siguiente = siguienteTexto;
                 
                 var canal = listaCanales[canalTarget];
 
                 if (canalTarget === indiceReproduciendo) {
-                    mostrarOSD(canalTarget + 1, canal.nombre, nombrePrograma, horarioTexto, canal.siguiente);
+                    // Pasamos el programa actual, su horario real y el texto del siguiente programa por separado
+                    mostrarOSD(canalTarget + 1, canal.nombre, nombrePrograma, horarioActualTexto, canal.siguiente);
                 }
             }
         })
