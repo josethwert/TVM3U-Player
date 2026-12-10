@@ -337,36 +337,36 @@ function sincronizarListaDesdeGitHub() {
             cache: "reload"
         })
 
-        .then(function (response) {
+            .then(function (response) {
 
-            if (!response.ok) {
-                throw new Error(
-                    "HTTP Status " +
-                    response.status
+                if (!response.ok) {
+                    throw new Error(
+                        "HTTP Status " +
+                        response.status
+                    );
+                }
+
+                return response.text();
+            })
+
+            .then(function (data) {
+
+                procesarYActualizarLista(
+                    data,
+                    "GitHub Directo (Fetch)"
                 );
-            }
+            })
 
-            return response.text();
-        })
+            .catch(function (err) {
 
-        .then(function (data) {
+                console.warn(
+                    "Falló Fetch directo. " +
+                    "Intentando vía Proxy CORS:",
+                    err
+                );
 
-            procesarYActualizarLista(
-                data,
-                "GitHub Directo (Fetch)"
-            );
-        })
-
-        .catch(function (err) {
-
-            console.warn(
-                "Falló Fetch directo. " +
-                "Intentando vía Proxy CORS:",
-                err
-            );
-
-            descargarViaProxy(timestamp);
-        });
+                descargarViaProxy(timestamp);
+            });
 
     } else {
 
@@ -392,25 +392,25 @@ function descargarViaProxy(timestamp) {
             cache: "no-store"
         })
 
-        .then(function (res) {
-            return res.text();
-        })
+            .then(function (res) {
+                return res.text();
+            })
 
-        .then(function (data) {
+            .then(function (data) {
 
-            procesarYActualizarLista(
-                data,
-                "GitHub vía Proxy"
-            );
-        })
+                procesarYActualizarLista(
+                    data,
+                    "GitHub vía Proxy"
+                );
+            })
 
-        .catch(function (e) {
+            .catch(function (e) {
 
-            console.error(
-                "Error definitivo al descargar desde GitHub:",
-                e
-            );
-        });
+                console.error(
+                    "Error definitivo al descargar desde GitHub:",
+                    e
+                );
+            });
 
     } else {
 
@@ -884,11 +884,11 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
 
     if (programEl) {
         var contenidoHtml = nombrePrograma;
-        
+
         if (horarioTexto) {
             contenidoHtml += '<br><span style="font-size: 15px; color: #888;">' + horarioTexto + '</span>';
         }
-        
+
         // Añadir el siguiente programa justo abajo en un color más tenue
         if (siguienteTexto) {
             contenidoHtml += '<br><span style="font-size: 14px; color: #aaa; margin-top: 4px; display: inline-block;">Próximo: ' + siguienteTexto + '</span>';
@@ -1041,9 +1041,9 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
     // Si el enlace pertenece a BunnyCDN o requiere cabeceras especiales que Tizen bloquea,
     // lo ruteamos a través de nuestro proxy en Render para que inyecte los headers por backend.
     var urlParaReproducir = urlFinal;
-    if (urlFinal.indexOf("cdn.vivamediosni.com") !== -1) {
-        urlParaReproducir = "https://proxy-dailymotion-tv.onrender.com/api/stream?url=" + encodeURIComponent(urlFinal);
-    }
+   /* if (urlFinal.indexOf("cdn.vivamediosni.com") !== -1) {
+        urlParaReproducir = "https://vivamediosni-proxy.onrender.com/api/stream?url=" + encodeURIComponent(urlFinal);
+    }*/
 
     if (typeof webapis !== "undefined" && webapis.avplay) {
         try {
@@ -1063,7 +1063,7 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
                 },
                 onbufferingcomplete: function () {
                     console.log("Buffer listo.");
-                    setTimeout(function() {
+                    setTimeout(function () {
                         if (canalActual && canalActual.programa && canalActual.programa !== canalActual.nombre) {
                             actualizarProgramaEnVivo(canalActual.programa);
                         } else {
@@ -1152,7 +1152,7 @@ function obtenerStreamDailymotion(videoId) {
                     // Buscar primero sub-variantes que contengan sec2(...) o URLs absolutas de CDN
                     for (var i = 0; i < lines.length; i++) {
                         var line = lines[i].trim();
-                        
+
                         // Omitir líneas vacías y comentarios de M3U8
                         if (line.length === 0 || line.indexOf("#") === 0) {
                             continue;
@@ -1233,7 +1233,7 @@ function obtenerProgramaActualParaCanal(urlCanal) {
             var nombrePrograma = (data && data.programa) ? data.programa : "Transmisión en vivo";
             var horaInicio = (data && data.inicio) ? data.inicio : "";
             var horaFin = (data && data.fin) ? data.fin : "";
-            
+
             // Datos del siguiente programa
             var sigPrograma = (data && data.siguientePrograma) ? data.siguientePrograma : "";
             var sigInicio = (data && data.siguienteInicio) ? data.siguienteInicio : "";
@@ -1249,13 +1249,13 @@ function obtenerProgramaActualParaCanal(urlCanal) {
             if (sigPrograma) {
                 siguienteTexto = sigPrograma + (sigInicio ? " (" + sigInicio + ")" : "");
             }
-            
+
             if (listaCanales[canalTarget]) {
                 // Guardamos los valores de forma limpia en el objeto del canal
                 listaCanales[canalTarget].programa = nombrePrograma;
                 listaCanales[canalTarget].horario = horarioActualTexto;
                 listaCanales[canalTarget].siguiente = siguienteTexto;
-                
+
                 var canal = listaCanales[canalTarget];
 
                 if (canalTarget === indiceReproduciendo) {
