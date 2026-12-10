@@ -24,7 +24,7 @@ http://181.78.79.131:8000/play/a0qh
 #EXTINF:-1,Canal Caracol 
 http://181.78.79.131:8000/play/a0sb
 #EXTINF:-1,Canal 13 viva Nicaragua
-https://vivamediosni-proxy.onrender.com/api/stream?url=https%3A%2F%2Fcdn.vivamediosni.com%2Fviva%2Fmain_stream.m3u8
+https://vivamediosni-proxy.onrender.com/viva.m3u
 #EXTINF:-1,Canal RCN 
 http://181.78.79.131:8000/play/a0sc
 #EXTINF:-1,RCN Novelas 
