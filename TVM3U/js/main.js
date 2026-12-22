@@ -531,55 +531,101 @@ function procesarYActualizarLista(
 // PARSEAR M3U (Mejorado para separar Canal y Programa)
 // ======================================================
 
+
 function parsearM3U(m3uContent) {
-    var lineas = m3uContent.split("\n");
+    var lineas = m3uContent.split(/\r?\n/);
     var canales = [];
+
     var nombreCanal = "";
     var programaActual = "";
     var tvgName = "";
-    var userAgentTemporal = ""; // Variable para capturar la cabecera opcional
+
+    var userAgentTemporal = "";
+    var refererTemporal = "";
+    var networkCachingTemporal = "";
 
     for (var i = 0; i < lineas.length; i++) {
         var linea = lineas[i].trim();
 
+        if (!linea) continue;
+
         if (linea.startsWith("#EXTINF:")) {
-            var matchTvgName = linea.match(/tvg-name="([^"]+)"/i);
-            tvgName = matchTvgName ? matchTvgName[1] : "";
+            var matchTvgName =
+                linea.match(/tvg-name="([^"]+)"/i);
+
+            tvgName = matchTvgName
+                ? matchTvgName[1]
+                : "";
 
             var partes = linea.split(",");
-            var tituloCompleto = partes.slice(1).join(",").trim();
+            var tituloCompleto =
+                partes.slice(1).join(",").trim();
 
             if (tituloCompleto.indexOf(" - ") !== -1) {
                 var subPartes = tituloCompleto.split(" - ");
+
                 nombreCanal = subPartes[0].trim();
-                programaActual = subPartes.slice(1).join(" - ").trim();
+
+                programaActual =
+                    subPartes.slice(1).join(" - ").trim();
             } else {
                 nombreCanal = tvgName || tituloCompleto;
                 programaActual = tituloCompleto;
             }
 
-        } else if (linea.startsWith("#EXTVLCOPT:http-user-agent=")) {
-            // Extraer el User-Agent específico si la lista lo provee
-            userAgentTemporal = linea.replace("#EXTVLCOPT:http-user-agent=", "").trim();
+        } else if (
+            linea.startsWith("#EXTVLCOPT:http-user-agent=")
+        ) {
+            userAgentTemporal =
+                linea.substring(
+                    "#EXTVLCOPT:http-user-agent=".length
+                ).trim();
 
-        } else if (linea.length > 0 && !linea.startsWith("#")) {
+        } else if (
+            linea.startsWith("#EXTVLCOPT:http-referrer=")
+        ) {
+            refererTemporal =
+                linea.substring(
+                    "#EXTVLCOPT:http-referrer=".length
+                ).trim();
+
+        } else if (
+            linea.startsWith("#EXTVLCOPT:network-caching=")
+        ) {
+            networkCachingTemporal =
+                linea.substring(
+                    "#EXTVLCOPT:network-caching=".length
+                ).trim();
+
+        } else if (!linea.startsWith("#")) {
+
             canales.push({
-                nombre: nombreCanal || ("Canal " + (canales.length + 1)),
-                programa: programaActual || "Transmisión en vivo",
+                nombre: nombreCanal ||
+                    ("Canal " + (canales.length + 1)),
+
+                programa: programaActual ||
+                    "Transmisión en vivo",
+
                 url: linea,
-                userAgent: userAgentTemporal // Guardar la cabecera por canal
+
+                userAgent: userAgentTemporal,
+                referer: refererTemporal,
+                networkCaching: networkCachingTemporal
             });
 
-            // Limpiar variables para el siguiente canal
             nombreCanal = "";
             programaActual = "";
             tvgName = "";
+
             userAgentTemporal = "";
+            refererTemporal = "";
+            networkCachingTemporal = "";
         }
     }
 
     return canales;
 }
+
 
 // ======================================================
 // RENDERIZAR CANALES (Muestra el número y el nombre del canal)
