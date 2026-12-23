@@ -20,6 +20,8 @@ var reproduciendoDailymotion = false;
 // Variables de diagnóstico / fallback local Dailymotion
 var ultimoMasterDailymotion = "";
 var ultimoVideoIdDailymotion = "";
+var hlsActual = null;
+var fallbackDailymotionUsados = {};
 
 // ======================================================
 // INICIO
@@ -63,14 +65,11 @@ function crearReproductorAVPlay() {
     reproduciendoDailymotion = false;
 
     if (typeof webapis !== "undefined" && webapis.avplay) {
-
         wrapper.innerHTML =
             '<object id="avplayer" ' +
             'type="application/avplayer" ' +
             'style="width:100%; height:100%;"></object>';
-
     } else {
-
         wrapper.innerHTML =
             '<video id="htmlvideo" ' +
             'style="width:100%; height:100%; background:#000;" ' +
@@ -84,11 +83,9 @@ function crearReproductorAVPlay() {
 // ======================================================
 
 function esDailymotion(url) {
-
     if (!url) {
         return false;
     }
-
     return /(?:https?:\/\/)?(?:www\.)?dailymotion\.com\/(?:video|embed\/video)\/[a-zA-Z0-9]+/i.test(url);
 }
 
@@ -98,7 +95,6 @@ function esDailymotion(url) {
 // ======================================================
 
 function obtenerIdDailymotion(url) {
-
     if (!url) {
         return null;
     }
@@ -116,66 +112,10 @@ function obtenerIdDailymotion(url) {
 
 
 // ======================================================
-// CREAR REPRODUCTOR DAILYMOTION
-// ======================================================
-
-function reproducirDailymotion(videoId) {
-
-    var wrapper = document.getElementById("media-player-wrapper");
-
-    if (!wrapper || !videoId) {
-        console.error("No se pudo crear el reproductor Dailymotion.");
-        return;
-    }
-
-    console.log("Dailymotion detectado. Video ID:", videoId);
-    detenerAVPlay();
-
-    reproduciendoDailymotion = true;
-
-    var urlDailymotion =
-        "https://dailymotion.com/embed/video/" +
-        videoId +
-        "?ui-highlight" +
-        "&start" +
-        "&endscreen-enable=0" +
-        "&controls=1" +
-        "&mute=0" +
-        "&ui-start-screen-info=0" +
-        "&ui-logo=0" +
-        "&autoplay=1";
-
-    console.log("Abriendo reproductor Dailymotion:", urlDailymotion);
-
-    wrapper.innerHTML = "";
-
-    var iframe = document.createElement("iframe");
-    iframe.id = "dailymotion-player";
-    iframe.src = urlDailymotion;
-    iframe.style.position = "absolute";
-    iframe.style.top = "0";
-    iframe.style.left = "0";
-    iframe.style.width = "100%";
-    iframe.style.height = "100%";
-    iframe.style.border = "0";
-    iframe.style.margin = "0";
-    iframe.style.padding = "0";
-    iframe.style.backgroundColor = "#000";
-    iframe.setAttribute("allow", "autoplay; fullscreen; picture-in-picture");
-    iframe.setAttribute("allowfullscreen", "true");
-    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-    iframe.setAttribute("frameborder", "0");
-
-    wrapper.appendChild(iframe);
-}
-
-
-// ======================================================
-// DETENER AVPLAY
+// DETENER AVPLAY Y HLS
 // ======================================================
 
 function detenerAVPlay() {
-
     try {
         if (typeof webapis !== "undefined" && webapis.avplay) {
             try {
@@ -195,15 +135,26 @@ function detenerAVPlay() {
     }
 }
 
+function destruirHlsActual() {
+    if (hlsActual) {
+        try {
+            hlsActual.destroy();
+        } catch (e) {
+            console.log("Error destruyendo HLS:", e);
+        }
+        hlsActual = null;
+    }
+}
+
 
 // ======================================================
-// VOLVER DE DAILYMOTION A AVPLAY
+// PREPARAR CONTENEDORES
 // ======================================================
 
 function prepararAVPlay() {
+    destruirHlsActual();
 
     var wrapper = document.getElementById("media-player-wrapper");
-
     if (!wrapper) {
         return;
     }
@@ -227,21 +178,39 @@ function prepararAVPlay() {
     }
 }
 
+function prepararContenedorHLS() {
+    var wrapper = document.getElementById("media-player-wrapper");
+    if (!wrapper) return null;
+
+    detenerAVPlay();
+    destruirHlsActual();
+    reproduciendoDailymotion = false;
+
+    wrapper.style.position = wrapper.style.position || "relative";
+    wrapper.innerHTML =
+        '<video id="hls-video" ' +
+        'style="position:absolute; top:0; left:0; width:100%; height:100%; background:#000; z-index:1;" ' +
+        'autoplay playsinline></video>';
+
+    return document.getElementById("hls-video");
+}
+
 
 // ======================================================
 // TECLAS TIZEN
 // ======================================================
 
 function registrarTeclasTizen() {
-
     try {
         if (typeof tizen !== "undefined" && tizen.tvinputdevice) {
-            tizen.tvinputdevice.registerKey("MediaPlay");
-            tizen.tvinputdevice.registerKey("MediaStop");
-            tizen.tvinputdevice.registerKey("MediaPause");
-            tizen.tvinputdevice.registerKey("ChannelUp");
-            tizen.tvinputdevice.registerKey("ChannelDown");
-            tizen.tvinputdevice.registerKey("Return");
+            var teclas = ["MediaPlay", "MediaStop", "MediaPause", "ChannelUp", "ChannelDown"];
+            teclas.forEach(function (tecla) {
+                try {
+                    tizen.tvinputdevice.registerKey(tecla);
+                } catch (e) {
+                    console.log("Tecla no soportada (" + tecla + "):", e && e.message);
+                }
+            });
         }
     } catch (e) {
         console.log("No es un entorno Tizen nativo:", e);
@@ -254,7 +223,6 @@ function registrarTeclasTizen() {
 // ======================================================
 
 function cargarListaLocal() {
-
     var xhr = new XMLHttpRequest();
     xhr.open("GET", RUTA_LOCAL_M3U, true);
 
@@ -282,7 +250,6 @@ function cargarListaLocal() {
 // ======================================================
 
 function sincronizarListaDesdeGitHub() {
-
     var timestamp = new Date().getTime();
     var urlFinal = URL_GITHUB_M3U + "?t=" + timestamp;
 
@@ -312,7 +279,6 @@ function sincronizarListaDesdeGitHub() {
 // ======================================================
 
 function descargarViaProxy(timestamp) {
-
     var urlProxy = URL_PROXY_M3U + "&t=" + timestamp;
 
     if (window.fetch) {
@@ -335,7 +301,6 @@ function descargarViaProxy(timestamp) {
 // ======================================================
 
 function descargarViaXHR(targetUrl, timestamp) {
-
     var xhr = new XMLHttpRequest();
     xhr.open("GET", targetUrl, true);
     xhr.setRequestHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -361,7 +326,6 @@ function descargarViaXHR(targetUrl, timestamp) {
 // ======================================================
 
 function procesarYActualizarLista(contenidoM3U, fuente) {
-
     var canalesNuevos = parsearM3U(contenidoM3U);
 
     if (canalesNuevos && canalesNuevos.length > 0) {
@@ -399,7 +363,6 @@ function parsearM3U(m3uContent) {
 
     for (var i = 0; i < lineas.length; i++) {
         var linea = lineas[i].trim();
-
         if (!linea) continue;
 
         if (linea.startsWith("#EXTINF:")) {
@@ -452,10 +415,7 @@ function parsearM3U(m3uContent) {
 
 function renderizarCanales(canales) {
     var ul = document.getElementById("playlist");
-
-    if (!ul) {
-        return;
-    }
+    if (!ul) return;
 
     ul.innerHTML = "";
 
@@ -493,7 +453,6 @@ function renderizarCanales(canales) {
 // ======================================================
 
 function manejarTeclado(e) {
-
     var keyCode = e.keyCode;
     console.log("Tecla presionada KeyCode:", keyCode);
 
@@ -601,9 +560,7 @@ function ocultarLista() {
 // ======================================================
 
 function actualizarSeleccionVisual() {
-
     var elementos = document.querySelectorAll("#playlist li");
-
     elementos.forEach(function (el, idx) {
         if (idx === indiceSeleccionado) {
             el.classList.add("selected");
@@ -658,9 +615,7 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
     var titleEl = document.getElementById("osd-title");
     var programEl = document.getElementById("osd-program");
 
-    if (!banner || !numEl || !titleEl) {
-        return;
-    }
+    if (!banner || !numEl || !titleEl) return;
 
     var numFormateado = (numeroCanal < 10 ? "0" : "") + numeroCanal;
     numEl.innerText = numFormateado;
@@ -699,10 +654,7 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
 // ======================================================
 
 function cambiarCanalRelativo(direccion) {
-
-    if (listaCanales.length === 0) {
-        return;
-    }
+    if (listaCanales.length === 0) return;
 
     var nuevoIndice = indiceSeleccionado + direccion;
 
@@ -723,7 +675,6 @@ function cambiarCanalRelativo(direccion) {
 // ======================================================
 
 function manejadorSalidaTriplePulsacion() {
-
     contadorSalir++;
     clearTimeout(temporizadorSalir);
 
@@ -745,7 +696,7 @@ function manejadorSalidaTriplePulsacion() {
 
 
 // ======================================================
-// AUDIO Y FALLBACK LOCAL DAILYMOTION (SIN SERVIDOR)
+// AUDIO Y FALLBACK LOCAL DAILYMOTION
 // ======================================================
 
 function activarPistaAudioAVPlay() {
@@ -765,8 +716,8 @@ function activarPistaAudioAVPlay() {
     return false;
 }
 
-function extraerVarianteLocalDesdeM3U8(textoM3U8, baseUrl) {
-    if (!textoM3U8) return null;
+function extraerVariantesLocalDesdeM3U8(textoM3U8, baseUrl) {
+    if (!textoM3U8) return { videoUrl: null, audioUrl: null };
     var lineas = textoM3U8.split(/\r?\n/);
     var mejorVariante = null;
     var audioUri = null;
@@ -788,20 +739,25 @@ function extraerVarianteLocalDesdeM3U8(textoM3U8, baseUrl) {
         }
     }
 
-    var elegida = mejorVariante || audioUri;
-    if (!elegida) return null;
-
-    try {
-        return new URL(elegida, baseUrl).href;
-    } catch (e) {
-        return elegida;
+    function resolver(u) {
+        if (!u) return null;
+        try { return new URL(u, baseUrl).href; } catch (e) { return u; }
     }
+
+    return {
+        videoUrl: resolver(mejorVariante),
+        audioUrl: resolver(audioUri)
+    };
 }
 
 function reintentarDailymotionLocal(urlFallida, reintentoHecho, idxEsperado) {
     if (reintentoHecho) return;
     if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
     if (!urlFallida || urlFallida.indexOf("cdndirector.dailymotion.com") === -1) return;
+
+    var clave = String(idxEsperado) + "|" + urlFallida.split("?")[0];
+    if (fallbackDailymotionUsados[clave]) return;
+    fallbackDailymotionUsados[clave] = true;
 
     console.warn("Fallback local DM: leyendo manifiesto desde la app...");
 
@@ -812,13 +768,17 @@ function reintentarDailymotionLocal(urlFallida, reintentoHecho, idxEsperado) {
         })
         .then(function (m3u8Text) {
             if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
-            var varianteUrl = extraerVarianteLocalDesdeM3U8(m3u8Text, urlFallida);
-            if (!varianteUrl) {
-                console.error("Fallback local DM: sin variante utilizable");
+            var variantes = extraerVariantesLocalDesdeM3U8(m3u8Text, urlFallida);
+            console.log("Fallback DM audioUrl:", variantes.audioUrl || "ninguna");
+            if (!variantes.videoUrl) {
+                console.error("Fallback local DM: sin variante de video");
                 return;
             }
-            console.log("Fallback local DM URL:", varianteUrl);
-            lanzarAVPlay(varianteUrl, "", { esFallbackLocal: true, idxOrigen: idxEsperado });
+            lanzarAVPlay(variantes.videoUrl, "", {
+                esFallbackLocal: true,
+                idxOrigen: idxEsperado,
+                audioUrlRespaldo: variantes.audioUrl
+            });
         })
         .catch(function (err) {
             console.error("Fallback local DM falló:", err);
@@ -930,7 +890,7 @@ function lanzarAVPlay(urlFinal, userAgentCustom, opciones) {
 
 
 // ======================================================
-// OBTENER STREAM DAILYMOTION
+// OBTENER STREAM DAILYMOTION Y REPRODUCIR CON HLS.JS
 // ======================================================
 
 function obtenerStreamDailymotion(videoId) {
@@ -947,7 +907,6 @@ function obtenerStreamDailymotion(videoId) {
             if (idxSolicitado !== indiceReproduciendo) return;
 
             var masterM3u8Url = null;
-
             if (data && data.qualities && data.qualities.auto && data.qualities.auto.length > 0) {
                 masterM3u8Url = data.qualities.auto[0].url;
             }
@@ -962,12 +921,110 @@ function obtenerStreamDailymotion(videoId) {
             }
 
             ultimoMasterDailymotion = masterM3u8Url;
-            console.log("Master URL para AVPlay:", masterM3u8Url);
-            lanzarAVPlay(masterM3u8Url, "", { esFallbackLocal: false, idxOrigen: idxSolicitado });
+            console.log("Master URL para HLS:", masterM3u8Url);
+            reproducirMasterConHLS(masterM3u8Url, idxSolicitado);
         })
         .catch(function (err) {
             console.error("Error Dailymotion:", err);
         });
+}
+
+function reproducirMasterConHLS(masterUrl, idxSolicitado) {
+    if (!window.Hls || !window.Hls.isSupported()) {
+        console.warn("hls.js no soportado aquí; usando AVPlay como respaldo.");
+        lanzarAVPlay(masterUrl, "", { esFallbackLocal: false, idxOrigen: idxSolicitado });
+        return;
+    }
+
+    var videoEl = prepararContenedorHLS();
+    if (!videoEl) return;
+
+    var reintentosManifest = 0;
+
+    videoEl.addEventListener("error", function () {
+        var me = videoEl.error;
+        console.error("VIDEO_EL_ERR", me ? (me.code + ": " + me.message) : "sin detalle");
+    });
+
+    videoEl.addEventListener("loadedmetadata", function () {
+        console.log("HLS loadedmetadata (" + videoEl.videoWidth + "x" + videoEl.videoHeight + ")");
+    });
+
+    videoEl.addEventListener("canplay", function () {
+        console.log("HLS canplay");
+    });
+
+    videoEl.addEventListener("waiting", function () {
+        console.log("HLS waiting");
+    });
+
+    videoEl.addEventListener("stalled", function () {
+        console.warn("HLS stalled");
+    });
+
+    videoEl.addEventListener("playing", function () {
+        console.log("HLS playing OK (muted=" + videoEl.muted + ")");
+    });
+
+    var hls = new window.Hls({
+        enableWorker: false,
+        lowLatencyMode: false,
+        xhrSetup: function (xhr) {
+            xhr.withCredentials = false;
+        }
+    });
+
+    hlsActual = hls;
+    console.log("HLS open:", masterUrl);
+
+    hls.loadSource(masterUrl);
+    hls.attachMedia(videoEl);
+
+    hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+        if (idxSolicitado !== indiceReproduciendo) return;
+        console.log("HLS tracks audio:", (hls.audioTracks || []).length, "levels:", (hls.levels || []).length);
+
+        videoEl.play().catch(function (err) {
+            var nombre = err && err.name ? err.name : "Error";
+            var mensaje = err && err.message ? err.message : "";
+            console.error("HLS play error:", nombre, mensaje);
+
+            if (nombre === "NotAllowedError") {
+                console.warn("Reintentando HLS en silencio (muted=true)...");
+                videoEl.muted = true;
+                videoEl.play().catch(function (err2) {
+                    console.error("HLS play muted error:", err2 && err2.name, err2 && err2.message);
+                });
+            }
+        });
+    });
+
+    hls.on(window.Hls.Events.ERROR, function (_, data) {
+        if (idxSolicitado !== indiceReproduciendo) return;
+        var code = data && data.response ? data.response.code : "";
+        var detalleErr = data && data.error ? (data.error.message || data.error.name || "") : "";
+        var meErr = videoEl.error ? (videoEl.error.code + ":" + videoEl.error.message) : "";
+        console.error("[HLS_ERROR]", data.type, data.details, "fatal=" + data.fatal, "code=" + code, detalleErr, meErr);
+        if (!data.fatal) return;
+
+        if (data.details === window.Hls.ErrorDetails.MANIFEST_LOAD_ERROR && code === 403) {
+            destruirHlsActual();
+            var canal = listaCanales[idxSolicitado];
+            if (canal) {
+                lanzarAVPlay(masterUrl, canal.userAgent || "", { esFallbackLocal: false, idxOrigen: idxSolicitado });
+            }
+            return;
+        }
+
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && reintentosManifest < 2) {
+            reintentosManifest++;
+            hls.startLoad();
+        } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError();
+        } else {
+            destruirHlsActual();
+        }
+    });
 }
 
 
@@ -1040,32 +1097,17 @@ function obtenerProgramaActualParaCanal(urlCanal) {
         });
 }
 
-async function cargarEPG(urlCanal) {
-    try {
-        const response = await fetch("https://proxy-dailymotion-tv.onrender.com/api/epg?url=" + encodeURIComponent(urlCanal));
-        const data = await response.json();
-        var el = document.getElementById("info-programa");
-        if (el) {
-            el.innerText = data.programa;
-        }
-    } catch (error) {
-        console.error("Error al cargar EPG:", error);
-    }
-}
-
 
 // ======================================================
 // CONSOLA EN PANTALLA PARA PRUEBAS EN TIZEN (SIN PC)
 // ======================================================
 
-var debugConsoleVisible = true;
+var debugConsoleVisible = false;
 var debugLogBuffer = [];
 var MAX_DEBUG_LOGS = 45;
 
 function crearConsolaEnPantalla() {
-    if (document.getElementById("tv-debug-console")) {
-        return;
-    }
+    if (document.getElementById("tv-debug-console")) return;
 
     var box = document.createElement("div");
     box.id = "tv-debug-console";
@@ -1181,75 +1223,4 @@ function logEstadoAVPlay(etiqueta) {
     } catch (e) {
         console.error("getTotalTrackInfo error:", JSON.stringify(e));
     }
-}
-
-var fallbackDailymotionUsados = {};
-
-function extraerVariantesLocalDesdeM3U8(textoM3U8, baseUrl) {
-    if (!textoM3U8) return { videoUrl: null, audioUrl: null };
-    var lineas = textoM3U8.split(/\r?\n/);
-    var mejorVariante = null;
-    var audioUri = null;
-
-    for (var i = 0; i < lineas.length; i++) {
-        var linea = lineas[i].trim();
-        if (linea.indexOf("#EXT-X-MEDIA:") === 0 && linea.indexOf("TYPE=AUDIO") !== -1) {
-            var matchUri = linea.match(/URI="([^"]+)"/);
-            if (matchUri && matchUri[1] && !audioUri) {
-                audioUri = matchUri[1];
-            }
-        } else if (linea.indexOf("#EXT-X-STREAM-INF:") === 0) {
-            var siguiente = (lineas[i + 1] || "").trim();
-            if (siguiente && siguiente.indexOf("#") !== 0) {
-                if (!mejorVariante || linea.indexOf("720") !== -1 || linea.indexOf("480") !== -1) {
-                    mejorVariante = siguiente;
-                }
-            }
-        }
-    }
-
-    function resolver(u) {
-        if (!u) return null;
-        try { return new URL(u, baseUrl).href; } catch (e) { return u; }
-    }
-
-    return {
-        videoUrl: resolver(mejorVariante),
-        audioUrl: resolver(audioUri)
-    };
-}
-
-function reintentarDailymotionLocal(urlFallida, reintentoHecho, idxEsperado) {
-    if (reintentoHecho) return;
-    if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
-    if (!urlFallida || urlFallida.indexOf("cdndirector.dailymotion.com") === -1) return;
-
-    var clave = String(idxEsperado) + "|" + urlFallida.split("?")[0];
-    if (fallbackDailymotionUsados[clave]) return;
-    fallbackDailymotionUsados[clave] = true;
-
-    console.warn("Fallback local DM: leyendo manifiesto desde la app...");
-
-    fetch(urlFallida, { cache: "no-store" })
-        .then(function (res) {
-            if (!res.ok) throw new Error("HTTP " + res.status);
-            return res.text();
-        })
-        .then(function (m3u8Text) {
-            if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
-            var variantes = extraerVariantesLocalDesdeM3U8(m3u8Text, urlFallida);
-            console.log("Fallback DM audioUrl:", variantes.audioUrl || "ninguna");
-            if (!variantes.videoUrl) {
-                console.error("Fallback local DM: sin variante de video");
-                return;
-            }
-            lanzarAVPlay(variantes.videoUrl, "", {
-                esFallbackLocal: true,
-                idxOrigen: idxEsperado,
-                audioUrlRespaldo: variantes.audioUrl
-            });
-        })
-        .catch(function (err) {
-            console.error("Fallback local DM falló:", err);
-        });
 }

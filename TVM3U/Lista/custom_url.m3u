@@ -3,17 +3,15 @@
 https://channel01-onlymex.akamaized.net/hls/live/2022749/event01/index.m3u8
 #EXTINF:-1,Las estrellas 360p
 https://channel01-onlymex.akamaized.net/hls/live/2022749/event01/index_3.m3u8
-#EXTINF:-1,Las estrellas 720
-https://channel01-onlymex.akamaized.net/hls/live/2022749/event01/index_6.m3u8
+#EXTINF:-1,Corazón en vivo
+https://azt-cz.otteravision.com/azt/cz/cz_720p_high.m3u8
 #EXTINF:-1,Canal 4 Nicaragua
 https://www.dailymotion.com/video/x7rwv8c
 #EXTINF:-1,Tlnovelas
 http://181.78.79.131:8000/play/a0t6
 #EXTINF:-1,Canal 6 Nicaragua
 https://www.dailymotion.com/video/xaka1oy
-#EXTINF:-1,Canal 6 Directo 2
-https://cdndirector.dailymotion.com/cdn/live/video/xaka1oy.m3u8?sec=SkflcAgSiRIO0o6ZGlcZI99SOEyu2b9tlXMiCv6jAq-W3iIwAts9wDG7cUGA2u1a6wIQvil-X7yVVWbccHenvBha20o1Ua-2F0W2V0M1tmg7NWgnikODV_wuX-Fm2tPF
-#EXTINF:-1,TNT Novelas HD
+    #EXTINF:-1,TNT Novelas HD
 http://181.78.79.131:8000/play/a0na
 #EXTINF:-1,Canal 8 Nicaragua
 https://5ca3e84a76d30.streamlock.net/tn8/videotn8/chunklist_w647815762.m3u8
