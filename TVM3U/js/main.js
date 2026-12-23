@@ -1,7 +1,7 @@
 var listaCanales = [];
 var indiceSeleccionado = 0;
-var indiceReproduciendo = 0; // NUEVO: Rastrea el canal que suena actualmente
-var currentEpgRequestId = 0; // NUEVO: Control para evitar conflictos de respuestas lentas
+var indiceReproduciendo = 0; // Rastrea el canal que suena actualmente
+var currentEpgRequestId = 0; // Control para evitar conflictos de respuestas lentas
 var listaVisible = true;
 
 // URLs
@@ -17,12 +17,17 @@ var osdTimeout = null;
 // Indica si actualmente estamos usando el reproductor Dailymotion
 var reproduciendoDailymotion = false;
 
+// Variables de diagnóstico / fallback local Dailymotion
+var ultimoMasterDailymotion = "";
+var ultimoVideoIdDailymotion = "";
+
 // ======================================================
 // INICIO
 // ======================================================
 
 window.onload = function () {
     inicializarReproductorHTML();
+    crearConsolaEnPantalla();
     registrarTeclasTizen();
 
     // 1. Cargar lista local
@@ -124,19 +129,10 @@ function reproducirDailymotion(videoId) {
     }
 
     console.log("Dailymotion detectado. Video ID:", videoId);
-
-    // Detener AVPlay si estaba reproduciendo algo
     detenerAVPlay();
 
     reproduciendoDailymotion = true;
 
-    /*
-     * Usamos el reproductor de Dailymotion directamente.
-     *
-     * No utilizamos la URL sec2(...) obtenida por IDM.
-     * Dailymotion se encarga de obtener internamente
-     * el stream correspondiente.
-     */
     var urlDailymotion =
         "https://dailymotion.com/embed/video/" +
         videoId +
@@ -149,16 +145,13 @@ function reproducirDailymotion(videoId) {
         "&ui-logo=0" +
         "&autoplay=1";
 
-    console.log("Abriendo reproductor Dailymotion:");
-    console.log(urlDailymotion);
+    console.log("Abriendo reproductor Dailymotion:", urlDailymotion);
 
     wrapper.innerHTML = "";
 
     var iframe = document.createElement("iframe");
-
     iframe.id = "dailymotion-player";
     iframe.src = urlDailymotion;
-
     iframe.style.position = "absolute";
     iframe.style.top = "0";
     iframe.style.left = "0";
@@ -168,27 +161,12 @@ function reproducirDailymotion(videoId) {
     iframe.style.margin = "0";
     iframe.style.padding = "0";
     iframe.style.backgroundColor = "#000";
-
-    iframe.setAttribute(
-        "allow",
-        "autoplay; fullscreen; picture-in-picture"
-    );
-
+    iframe.setAttribute("allow", "autoplay; fullscreen; picture-in-picture");
     iframe.setAttribute("allowfullscreen", "true");
-
-    /*
-     * Importante para Dailymotion.
-     */
-    iframe.setAttribute(
-        "referrerpolicy",
-        "strict-origin-when-cross-origin"
-    );
-
+    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     iframe.setAttribute("frameborder", "0");
 
     wrapper.appendChild(iframe);
-
-    console.log("Reproductor Dailymotion creado correctamente.");
 }
 
 
@@ -199,9 +177,7 @@ function reproducirDailymotion(videoId) {
 function detenerAVPlay() {
 
     try {
-
         if (typeof webapis !== "undefined" && webapis.avplay) {
-
             try {
                 webapis.avplay.stop();
             } catch (e1) {
@@ -214,9 +190,7 @@ function detenerAVPlay() {
                 console.log("AVPlay close:", e2);
             }
         }
-
     } catch (e) {
-
         console.error("Error deteniendo AVPlay:", e);
     }
 }
@@ -235,24 +209,17 @@ function prepararAVPlay() {
     }
 
     if (reproduciendoDailymotion) {
-
         console.log("Cerrando reproductor Dailymotion.");
-
         wrapper.innerHTML = "";
-
         reproduciendoDailymotion = false;
     }
 
-    // Crear AVPlay nuevamente
     if (typeof webapis !== "undefined" && webapis.avplay) {
-
         wrapper.innerHTML =
             '<object id="avplayer" ' +
             'type="application/avplayer" ' +
             'style="width:100%; height:100%;"></object>';
-
     } else {
-
         wrapper.innerHTML =
             '<video id="htmlvideo" ' +
             'style="width:100%; height:100%; background:#000;" ' +
@@ -268,21 +235,15 @@ function prepararAVPlay() {
 function registrarTeclasTizen() {
 
     try {
-
         if (typeof tizen !== "undefined" && tizen.tvinputdevice) {
-
             tizen.tvinputdevice.registerKey("MediaPlay");
             tizen.tvinputdevice.registerKey("MediaStop");
             tizen.tvinputdevice.registerKey("MediaPause");
-
             tizen.tvinputdevice.registerKey("ChannelUp");
             tizen.tvinputdevice.registerKey("ChannelDown");
-
             tizen.tvinputdevice.registerKey("Return");
         }
-
     } catch (e) {
-
         console.log("No es un entorno Tizen nativo:", e);
     }
 }
@@ -295,7 +256,6 @@ function registrarTeclasTizen() {
 function cargarListaLocal() {
 
     var xhr = new XMLHttpRequest();
-
     xhr.open("GET", RUTA_LOCAL_M3U, true);
 
     xhr.onreadystatechange = function () {
@@ -304,7 +264,6 @@ function cargarListaLocal() {
                 listaCanales = parsearM3U(xhr.responseText);
                 renderizarCanales(listaCanales);
 
-                // Si la lista está visible al cargar, mostrar el OSD de inmediato
                 if (listaVisible && listaCanales.length > 0) {
                     mostrarOSD(indiceSeleccionado + 1, listaCanales[indiceSeleccionado].nombre);
                 }
@@ -325,51 +284,24 @@ function cargarListaLocal() {
 function sincronizarListaDesdeGitHub() {
 
     var timestamp = new Date().getTime();
-
-    var urlFinal =
-        URL_GITHUB_M3U +
-        "?t=" +
-        timestamp;
+    var urlFinal = URL_GITHUB_M3U + "?t=" + timestamp;
 
     if (window.fetch) {
-
-        fetch(urlFinal, {
-            cache: "reload"
-        })
-
+        fetch(urlFinal, { cache: "reload" })
             .then(function (response) {
-
                 if (!response.ok) {
-                    throw new Error(
-                        "HTTP Status " +
-                        response.status
-                    );
+                    throw new Error("HTTP Status " + response.status);
                 }
-
                 return response.text();
             })
-
             .then(function (data) {
-
-                procesarYActualizarLista(
-                    data,
-                    "GitHub Directo (Fetch)"
-                );
+                procesarYActualizarLista(data, "GitHub Directo (Fetch)");
             })
-
             .catch(function (err) {
-
-                console.warn(
-                    "Falló Fetch directo. " +
-                    "Intentando vía Proxy CORS:",
-                    err
-                );
-
+                console.warn("Falló Fetch directo. Intentando vía Proxy CORS:", err);
                 descargarViaProxy(timestamp);
             });
-
     } else {
-
         descargarViaXHR(urlFinal, timestamp);
     }
 }
@@ -381,39 +313,18 @@ function sincronizarListaDesdeGitHub() {
 
 function descargarViaProxy(timestamp) {
 
-    var urlProxy =
-        URL_PROXY_M3U +
-        "&t=" +
-        timestamp;
+    var urlProxy = URL_PROXY_M3U + "&t=" + timestamp;
 
     if (window.fetch) {
-
-        fetch(urlProxy, {
-            cache: "no-store"
-        })
-
-            .then(function (res) {
-                return res.text();
-            })
-
+        fetch(urlProxy, { cache: "no-store" })
+            .then(function (res) { return res.text(); })
             .then(function (data) {
-
-                procesarYActualizarLista(
-                    data,
-                    "GitHub vía Proxy"
-                );
+                procesarYActualizarLista(data, "GitHub vía Proxy");
             })
-
             .catch(function (e) {
-
-                console.error(
-                    "Error definitivo al descargar desde GitHub:",
-                    e
-                );
+                console.error("Error definitivo al descargar desde GitHub:", e);
             });
-
     } else {
-
         descargarViaXHR(urlProxy, timestamp);
     }
 }
@@ -426,44 +337,17 @@ function descargarViaProxy(timestamp) {
 function descargarViaXHR(targetUrl, timestamp) {
 
     var xhr = new XMLHttpRequest();
-
     xhr.open("GET", targetUrl, true);
-
-    xhr.setRequestHeader(
-        "Cache-Control",
-        "no-cache, no-store, must-revalidate"
-    );
-
-    xhr.setRequestHeader(
-        "Pragma",
-        "no-cache"
-    );
-
-    xhr.setRequestHeader(
-        "Expires",
-        "0"
-    );
+    xhr.setRequestHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    xhr.setRequestHeader("Pragma", "no-cache");
+    xhr.setRequestHeader("Expires", "0");
 
     xhr.onreadystatechange = function () {
-
         if (xhr.readyState === 4) {
-
-            if (
-                xhr.status === 200 &&
-                xhr.responseText
-            ) {
-
-                procesarYActualizarLista(
-                    xhr.responseText,
-                    "GitHub (XHR)"
-                );
-
+            if (xhr.status === 200 && xhr.responseText) {
+                procesarYActualizarLista(xhr.responseText, "GitHub (XHR)");
             } else {
-
-                console.warn(
-                    "Error XHR TV Status:",
-                    xhr.status
-                );
+                console.warn("Error XHR TV Status:", xhr.status);
             }
         }
     };
@@ -476,49 +360,23 @@ function descargarViaXHR(targetUrl, timestamp) {
 // PROCESAR LISTA
 // ======================================================
 
-function procesarYActualizarLista(
-    contenidoM3U,
-    fuente
-) {
+function procesarYActualizarLista(contenidoM3U, fuente) {
 
-    var canalesNuevos =
-        parsearM3U(contenidoM3U);
+    var canalesNuevos = parsearM3U(contenidoM3U);
 
-    if (
-        canalesNuevos &&
-        canalesNuevos.length > 0
-    ) {
-
+    if (canalesNuevos && canalesNuevos.length > 0) {
         listaCanales = canalesNuevos;
 
-        if (
-            indiceSeleccionado >=
-            listaCanales.length
-        ) {
-
+        if (indiceSeleccionado >= listaCanales.length) {
             indiceSeleccionado = 0;
         }
 
-        renderizarCanales(
-            listaCanales
-        );
-
+        renderizarCanales(listaCanales);
         actualizarSeleccionVisual();
 
-        console.log(
-            "¡Lista actualizada con éxito " +
-            "en la TV desde: " +
-            fuente +
-            "!"
-        );
-
+        console.log("¡Lista actualizada con éxito en la TV desde: " + fuente + "!");
     } else {
-
-        console.warn(
-            "La lista descargada desde " +
-            fuente +
-            " estaba vacía o con formato inválido."
-        );
+        console.warn("La lista descargada desde " + fuente + " estaba vacía o con formato inválido.");
     }
 }
 
@@ -526,11 +384,6 @@ function procesarYActualizarLista(
 // ======================================================
 // PARSEAR M3U
 // ======================================================
-
-// ======================================================
-// PARSEAR M3U (Mejorado para separar Canal y Programa)
-// ======================================================
-
 
 function parsearM3U(m3uContent) {
     var lineas = m3uContent.split(/\r?\n/);
@@ -550,64 +403,31 @@ function parsearM3U(m3uContent) {
         if (!linea) continue;
 
         if (linea.startsWith("#EXTINF:")) {
-            var matchTvgName =
-                linea.match(/tvg-name="([^"]+)"/i);
-
-            tvgName = matchTvgName
-                ? matchTvgName[1]
-                : "";
+            var matchTvgName = linea.match(/tvg-name="([^"]+)"/i);
+            tvgName = matchTvgName ? matchTvgName[1] : "";
 
             var partes = linea.split(",");
-            var tituloCompleto =
-                partes.slice(1).join(",").trim();
+            var tituloCompleto = partes.slice(1).join(",").trim();
 
             if (tituloCompleto.indexOf(" - ") !== -1) {
                 var subPartes = tituloCompleto.split(" - ");
-
                 nombreCanal = subPartes[0].trim();
-
-                programaActual =
-                    subPartes.slice(1).join(" - ").trim();
+                programaActual = subPartes.slice(1).join(" - ").trim();
             } else {
                 nombreCanal = tvgName || tituloCompleto;
                 programaActual = tituloCompleto;
             }
-
-        } else if (
-            linea.startsWith("#EXTVLCOPT:http-user-agent=")
-        ) {
-            userAgentTemporal =
-                linea.substring(
-                    "#EXTVLCOPT:http-user-agent=".length
-                ).trim();
-
-        } else if (
-            linea.startsWith("#EXTVLCOPT:http-referrer=")
-        ) {
-            refererTemporal =
-                linea.substring(
-                    "#EXTVLCOPT:http-referrer=".length
-                ).trim();
-
-        } else if (
-            linea.startsWith("#EXTVLCOPT:network-caching=")
-        ) {
-            networkCachingTemporal =
-                linea.substring(
-                    "#EXTVLCOPT:network-caching=".length
-                ).trim();
-
+        } else if (linea.startsWith("#EXTVLCOPT:http-user-agent=")) {
+            userAgentTemporal = linea.substring("#EXTVLCOPT:http-user-agent=".length).trim();
+        } else if (linea.startsWith("#EXTVLCOPT:http-referrer=")) {
+            refererTemporal = linea.substring("#EXTVLCOPT:http-referrer=".length).trim();
+        } else if (linea.startsWith("#EXTVLCOPT:network-caching=")) {
+            networkCachingTemporal = linea.substring("#EXTVLCOPT:network-caching=".length).trim();
         } else if (!linea.startsWith("#")) {
-
             canales.push({
-                nombre: nombreCanal ||
-                    ("Canal " + (canales.length + 1)),
-
-                programa: programaActual ||
-                    "Transmisión en vivo",
-
+                nombre: nombreCanal || ("Canal " + (canales.length + 1)),
+                programa: programaActual || "Transmisión en vivo",
                 url: linea,
-
                 userAgent: userAgentTemporal,
                 referer: refererTemporal,
                 networkCaching: networkCachingTemporal
@@ -616,7 +436,6 @@ function parsearM3U(m3uContent) {
             nombreCanal = "";
             programaActual = "";
             tvgName = "";
-
             userAgentTemporal = "";
             refererTemporal = "";
             networkCachingTemporal = "";
@@ -628,7 +447,7 @@ function parsearM3U(m3uContent) {
 
 
 // ======================================================
-// RENDERIZAR CANALES (Muestra el número y el nombre del canal)
+// RENDERIZAR CANALES
 // ======================================================
 
 function renderizarCanales(canales) {
@@ -647,14 +466,10 @@ function renderizarCanales(canales) {
 
     canales.forEach(function (canal, index) {
         var li = document.createElement("li");
-
-        // Formateamos el número a dos dígitos (ej. 01, 02...)
         var numCanal = index + 1;
         var numFormateado = (numCanal < 10 ? "0" : "") + numCanal;
 
-        // Asignamos el número seguido del nombre del canal
         li.innerText = numFormateado + " - " + canal.nombre;
-
         li.setAttribute("data-index", index);
 
         if (index === indiceSeleccionado) {
@@ -672,119 +487,69 @@ function renderizarCanales(canales) {
     });
 }
 
+
 // ======================================================
 // TECLADO
 // ======================================================
 
 function manejarTeclado(e) {
 
-    var keyCode =
-        e.keyCode;
+    var keyCode = e.keyCode;
+    console.log("Tecla presionada KeyCode:", keyCode);
 
-    console.log(
-        "Tecla presionada KeyCode:",
-        keyCode
-    );
-
+    // Alternar consola en pantalla en Tizen (Info / Tools / F12 en PC)
+    if (keyCode === 457 || keyCode === 10182 || keyCode === 123) {
+        toggleConsolaEnPantalla();
+        e.preventDefault();
+        return;
+    }
 
     // Canal siguiente
-    if (
-        keyCode === 427 ||
-        keyCode === 33
-    ) {
-
+    if (keyCode === 427 || keyCode === 33) {
         cambiarCanalRelativo(1);
-
         e.preventDefault();
-
         return;
     }
-
 
     // Canal anterior
-    else if (
-        keyCode === 428 ||
-        keyCode === 34
-    ) {
-
+    if (keyCode === 428 || keyCode === 34) {
         cambiarCanalRelativo(-1);
-
         e.preventDefault();
-
         return;
     }
-
 
     // RETURN
     if (keyCode === 10009) {
-
         if (!listaVisible) {
-
             manejadorSalidaTriplePulsacion();
-
         } else {
-
             ocultarLista();
         }
-
         return;
     }
 
-
     // LISTA VISIBLE
     if (listaVisible) {
-
         if (keyCode === 38) {
             if (indiceSeleccionado > 0) {
                 indiceSeleccionado--;
                 actualizarSeleccionVisual();
-
-                /*
-                // Actualizar OSD en tiempo real al subir
-                if (listaCanales.length > 0 && listaCanales[indiceSeleccionado]) {
-                    var c = listaCanales[indiceSeleccionado];
-                    mostrarOSD(indiceSeleccionado + 1, c.nombre, c.programa);
-                }
-                    */
             }
-        }
-
-        else if (keyCode === 40) {
+        } else if (keyCode === 40) {
             if (indiceSeleccionado < listaCanales.length - 1) {
                 indiceSeleccionado++;
                 actualizarSeleccionVisual();
-                /*
-                // Actualizar OSD en tiempo real al bajar
-                if (listaCanales.length > 0 && listaCanales[indiceSeleccionado]) {
-                    var c = listaCanales[indiceSeleccionado];
-                    mostrarOSD(indiceSeleccionado + 1, c.nombre, c.programa);
-                }
-                    */
             }
-        }
-
-        else if (keyCode === 13) {
+        } else if (keyCode === 13) {
             if (listaCanales[indiceSeleccionado]) {
                 reproducirCanal(listaCanales[indiceSeleccionado].url);
                 ocultarLista();
             }
-        }
-
-        else if (keyCode === 27) {
+        } else if (keyCode === 27) {
             ocultarLista();
         }
-    }
-
-    // LISTA OCULTA
-    else {
-
-        if (
-            keyCode === 38 ||
-            keyCode === 40 ||
-            keyCode === 13 ||
-            keyCode === 27
-        ) {
-
+    } else {
+        if (keyCode === 38 || keyCode === 40 || keyCode === 13 || keyCode === 27) {
             mostrarLista();
         }
     }
@@ -805,7 +570,6 @@ function mostrarLista() {
             clearTimeout(osdTimeout);
         }
 
-        // Al abrir la lista, mostramos el canal en reproducción con su programa, horario y el siguiente guardados
         if (listaCanales.length > 0 && listaCanales[indiceReproduciendo]) {
             var c = listaCanales[indiceReproduciendo];
             mostrarOSD(indiceReproduciendo + 1, c.nombre, c.programa || "Transmisión en vivo", c.horario || "", c.siguiente || "");
@@ -819,7 +583,6 @@ function ocultarLista() {
         list.classList.add("hidden");
         listaVisible = false;
 
-        // Al ocultar la lista, el OSD desaparece tras 4 segundos
         if (osdTimeout) {
             clearTimeout(osdTimeout);
         }
@@ -831,73 +594,48 @@ function ocultarLista() {
         }, 4000);
     }
 }
+
+
 // ======================================================
 // ACTUALIZAR SELECCIÓN
 // ======================================================
 
 function actualizarSeleccionVisual() {
 
-    var elementos =
-        document.querySelectorAll(
-            "#playlist li"
-        );
+    var elementos = document.querySelectorAll("#playlist li");
 
-    elementos.forEach(
-        function (el, idx) {
-
-            if (
-                idx ===
-                indiceSeleccionado
-            ) {
-
-                el.classList.add(
-                    "selected"
-                );
-
-                el.scrollIntoView({
-                    block: "nearest"
-                });
-
-            } else {
-
-                el.classList.remove(
-                    "selected"
-                );
-            }
+    elementos.forEach(function (el, idx) {
+        if (idx === indiceSeleccionado) {
+            el.classList.add("selected");
+            el.scrollIntoView({ block: "nearest" });
+        } else {
+            el.classList.remove("selected");
         }
-    );
+    });
 }
 
 
 // ======================================================
-// REPRODUCIR CANAL (Actualizado con soporte para User-Agent)
+// REPRODUCIR CANAL
 // ======================================================
 
 function reproducirCanal(streamUrl) {
     console.log("Reproduciendo:", streamUrl);
 
-    // El canal que el usuario seleccionó pasa a ser el canal activo en reproducción
     indiceReproduciendo = indiceSeleccionado;
 
     var canalActual = listaCanales[indiceReproduciendo];
-    var userAgentCustom = ""; // Variable para la cabecera opcional
+    var userAgentCustom = "";
 
     if (canalActual) {
-        // LIMPIEZA PREVENTIVA: Borramos los datos viejos para que canales sin EPG no hereden info anterior
         canalActual.programa = "Transmisión en vivo";
         canalActual.horario = "";
-
-        // Capturamos el User-Agent específico si el canal lo tiene definido en el M3U
         userAgentCustom = canalActual.userAgent || "";
 
-        // Mostramos el OSD limpio de inmediato con el nombre del canal
         mostrarOSD(indiceReproduciendo + 1, canalActual.nombre, "Cargando programa...", "");
-
-        // Consultamos al servidor EPG
         obtenerProgramaActualParaCanal(streamUrl);
     }
 
-    // 1. Si es de Dailymotion...
     if (esDailymotion(streamUrl)) {
         var videoId = obtenerIdDailymotion(streamUrl);
         if (videoId) {
@@ -906,11 +644,12 @@ function reproducirCanal(streamUrl) {
         }
     }
 
-    // 2. Si es M3U8 directo... pasamos la URL y el User-Agent capturado
-    lanzarAVPlay(streamUrl, userAgentCustom);
+    lanzarAVPlay(streamUrl, userAgentCustom, { esFallbackLocal: false, idxOrigen: indiceReproduciendo });
 }
+
+
 // ======================================================
-// OSD (Actualizado para mostrar Programa Actual y Siguiente)
+// OSD
 // ======================================================
 
 function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, siguienteTexto) {
@@ -924,7 +663,6 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
     }
 
     var numFormateado = (numeroCanal < 10 ? "0" : "") + numeroCanal;
-
     numEl.innerText = numFormateado;
     titleEl.innerText = nombreCanal;
 
@@ -935,7 +673,6 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
             contenidoHtml += '<br><span style="font-size: 15px; color: #888;">' + horarioTexto + '</span>';
         }
 
-        // Añadir el siguiente programa justo abajo en un color más tenue
         if (siguienteTexto) {
             contenidoHtml += '<br><span style="font-size: 14px; color: #aaa; margin-top: 4px; display: inline-block;">Próximo: ' + siguienteTexto + '</span>';
         }
@@ -943,7 +680,6 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
         programEl.innerHTML = contenidoHtml;
     }
 
-    // Mostramos el banner
     banner.classList.add("show");
 
     if (osdTimeout) {
@@ -957,55 +693,28 @@ function mostrarOSD(numeroCanal, nombreCanal, nombrePrograma, horarioTexto, sigu
     }
 }
 
+
 // ======================================================
 // CAMBIAR CANAL
 // ======================================================
 
-function cambiarCanalRelativo(
-    direccion
-) {
+function cambiarCanalRelativo(direccion) {
 
-    if (
-        listaCanales.length === 0
-    ) {
-
+    if (listaCanales.length === 0) {
         return;
     }
 
-
-    var nuevoIndice =
-        indiceSeleccionado +
-        direccion;
-
+    var nuevoIndice = indiceSeleccionado + direccion;
 
     if (nuevoIndice < 0) {
-
-        nuevoIndice =
-            listaCanales.length - 1;
-
-    }
-
-    else if (
-        nuevoIndice >=
-        listaCanales.length
-    ) {
-
+        nuevoIndice = listaCanales.length - 1;
+    } else if (nuevoIndice >= listaCanales.length) {
         nuevoIndice = 0;
     }
 
-
-    indiceSeleccionado =
-        nuevoIndice;
-
-
+    indiceSeleccionado = nuevoIndice;
     actualizarSeleccionVisual();
-
-
-    reproducirCanal(
-        listaCanales[
-            indiceSeleccionado
-        ].url
-    );
+    reproducirCanal(listaCanales[indiceSeleccionado].url);
 }
 
 
@@ -1016,80 +725,123 @@ function cambiarCanalRelativo(
 function manejadorSalidaTriplePulsacion() {
 
     contadorSalir++;
+    clearTimeout(temporizadorSalir);
 
-
-    clearTimeout(
-        temporizadorSalir
-    );
-
-
-    temporizadorSalir =
-        setTimeout(
-            function () {
-
-                contadorSalir = 0;
-
-            },
-            1500
-        );
-
+    temporizadorSalir = setTimeout(function () {
+        contadorSalir = 0;
+    }, 1500);
 
     if (contadorSalir === 1) {
-
-        console.log(
-            "Presiona 2 veces más para salir."
-        );
-
-    }
-
-    else if (
-        contadorSalir === 2
-    ) {
-
-        console.log(
-            "Presiona 1 vez más para salir."
-        );
-
-    }
-
-    else if (
-        contadorSalir >= 3
-    ) {
-
-        console.log(
-            "Cerrando la aplicación..."
-        );
-
-
-        if (
-            window.tizen &&
-            window.tizen.application
-        ) {
-
-            tizen.application
-                .getCurrentApplication()
-                .exit();
+        console.log("Presiona 2 veces más para salir.");
+    } else if (contadorSalir === 2) {
+        console.log("Presiona 1 vez más para salir.");
+    } else if (contadorSalir >= 3) {
+        console.log("Cerrando la aplicación...");
+        if (window.tizen && window.tizen.application) {
+            tizen.application.getCurrentApplication().exit();
         }
     }
 }
+
+
 // ======================================================
-// LANZAR AVPLAY (Usando Proxy en la nube para canales protegidos)
+// AUDIO Y FALLBACK LOCAL DAILYMOTION (SIN SERVIDOR)
 // ======================================================
 
-function lanzarAVPlay(urlFinal, userAgentCustom) {
+function activarPistaAudioAVPlay() {
+    try {
+        if (typeof webapis === "undefined" || !webapis.avplay) return false;
+        var tracks = webapis.avplay.getTotalTrackInfo() || [];
+        for (var i = 0; i < tracks.length; i++) {
+            if (tracks[i].type === "SOUND") {
+                webapis.avplay.setSelectTrack("SOUND", tracks[i].index);
+                console.log("Audio AVPlay activado en índice:", tracks[i].index);
+                return true;
+            }
+        }
+    } catch (e) {
+        console.log("Error seleccionando audio AVPlay:", e);
+    }
+    return false;
+}
+
+function extraerVarianteLocalDesdeM3U8(textoM3U8, baseUrl) {
+    if (!textoM3U8) return null;
+    var lineas = textoM3U8.split(/\r?\n/);
+    var mejorVariante = null;
+    var audioUri = null;
+
+    for (var i = 0; i < lineas.length; i++) {
+        var linea = lineas[i].trim();
+        if (linea.indexOf("#EXT-X-MEDIA:") === 0 && linea.indexOf("TYPE=AUDIO") !== -1) {
+            var matchUri = linea.match(/URI="([^"]+)"/);
+            if (matchUri && matchUri[1] && !audioUri) {
+                audioUri = matchUri[1];
+            }
+        } else if (linea.indexOf("#EXT-X-STREAM-INF:") === 0) {
+            var siguiente = (lineas[i + 1] || "").trim();
+            if (siguiente && siguiente.indexOf("#") !== 0) {
+                if (!mejorVariante || linea.indexOf("720") !== -1 || linea.indexOf("480") !== -1) {
+                    mejorVariante = siguiente;
+                }
+            }
+        }
+    }
+
+    var elegida = mejorVariante || audioUri;
+    if (!elegida) return null;
+
+    try {
+        return new URL(elegida, baseUrl).href;
+    } catch (e) {
+        return elegida;
+    }
+}
+
+function reintentarDailymotionLocal(urlFallida, reintentoHecho, idxEsperado) {
+    if (reintentoHecho) return;
+    if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
+    if (!urlFallida || urlFallida.indexOf("cdndirector.dailymotion.com") === -1) return;
+
+    console.warn("Fallback local DM: leyendo manifiesto desde la app...");
+
+    fetch(urlFallida, { cache: "no-store" })
+        .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.text();
+        })
+        .then(function (m3u8Text) {
+            if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
+            var varianteUrl = extraerVarianteLocalDesdeM3U8(m3u8Text, urlFallida);
+            if (!varianteUrl) {
+                console.error("Fallback local DM: sin variante utilizable");
+                return;
+            }
+            console.log("Fallback local DM URL:", varianteUrl);
+            lanzarAVPlay(varianteUrl, "", { esFallbackLocal: true, idxOrigen: idxEsperado });
+        })
+        .catch(function (err) {
+            console.error("Fallback local DM falló:", err);
+        });
+}
+
+
+// ======================================================
+// LANZAR AVPLAY
+// ======================================================
+
+function lanzarAVPlay(urlFinal, userAgentCustom, opciones) {
     prepararAVPlay();
 
-    var canalActual = listaCanales[indiceSeleccionado];
+    opciones = opciones || {};
+    var idxActivo = (typeof opciones.idxOrigen === "number")
+        ? opciones.idxOrigen
+        : ((typeof indiceReproduciendo === "number") ? indiceReproduciendo : indiceSeleccionado);
+    var canalActual = listaCanales[idxActivo];
     var nombreCanal = canalActual ? canalActual.nombre : "Canal";
+    var esFallbackLocal = Boolean(opciones.esFallbackLocal);
 
-    mostrarOSD(indiceSeleccionado + 1, nombreCanal, "Cargando programa...");
-
-    // Si el enlace pertenece a BunnyCDN o requiere cabeceras especiales que Tizen bloquea,
-    // lo ruteamos a través de nuestro proxy en Render para que inyecte los headers por backend.
-    var urlParaReproducir = urlFinal;
-   /* if (urlFinal.indexOf("cdn.vivamediosni.com") !== -1) {
-        urlParaReproducir = "https://vivamediosni-proxy.onrender.com/api/stream?url=" + encodeURIComponent(urlFinal);
-    }*/
+    mostrarOSD(idxActivo + 1, nombreCanal, "Cargando programa...");
 
     if (typeof webapis !== "undefined" && webapis.avplay) {
         try {
@@ -1100,8 +852,17 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
         }
 
         try {
-            webapis.avplay.open(urlParaReproducir);
+            console.log("AVPlay open:", urlFinal);
+            webapis.avplay.open(urlFinal);
             webapis.avplay.setDisplayRect(0, 0, window.innerWidth || 1920, window.innerHeight || 1080);
+
+            if (userAgentCustom) {
+                try {
+                    webapis.avplay.setStreamingProperty("USER_AGENT", userAgentCustom);
+                } catch (eUa) {
+                    console.log("USER_AGENT no aplicado:", eUa);
+                }
+            }
 
             var listener = {
                 onbufferingstart: function () {
@@ -1109,6 +870,10 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
                 },
                 onbufferingcomplete: function () {
                     console.log("Buffer listo.");
+                    logEstadoAVPlay("BUFFER");
+                    if (esFallbackLocal) {
+                        activarPistaAudioAVPlay();
+                    }
                     setTimeout(function () {
                         if (canalActual && canalActual.programa && canalActual.programa !== canalActual.nombre) {
                             actualizarProgramaEnVivo(canalActual.programa);
@@ -1118,7 +883,17 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
                     }, 3000);
                 },
                 onerror: function (error) {
-                    console.error("Error en AVPlay:", error);
+                    var errTexto = JSON.stringify(error);
+                    console.error("Error en AVPlay:", errTexto);
+                    logEstadoAVPlay("ERR_STATE");
+
+                    if (activarPistaAudioAVPlay()) {
+                        return;
+                    }
+
+                    if (!esFallbackLocal && errTexto.indexOf("PLAYER_ERROR_CONNECTION_FAILED") !== -1) {
+                        reintentarDailymotionLocal(urlFinal, false, idxActivo);
+                    }
                 }
             };
 
@@ -1126,120 +901,83 @@ function lanzarAVPlay(urlFinal, userAgentCustom) {
 
             webapis.avplay.prepareAsync(
                 function () {
+                    logEstadoAVPlay("PREP_OK");
                     webapis.avplay.play();
                 },
                 function (err) {
-                    console.error("Error en prepareAsync:", err);
+                    var errTexto = JSON.stringify(err);
+                    console.error("Error en prepareAsync:", errTexto);
+                    logEstadoAVPlay("PREP_ERR");
+                    if (!esFallbackLocal && errTexto.indexOf("PLAYER_ERROR_CONNECTION_FAILED") !== -1) {
+                        reintentarDailymotionLocal(urlFinal, false, idxActivo);
+                    }
                 }
             );
         } catch (e2) {
             console.error("Excepción en AVPlay:", e2);
         }
     } else {
-        // Modo navegador web PC (HTML5 video)
         var videoElement = document.getElementById("htmlvideo");
         if (videoElement) {
-            videoElement.src = urlParaReproducir;
+            videoElement.src = urlFinal;
             videoElement.play().catch(function (err) {
+                if (err && err.name === "AbortError") return;
                 console.log("Interacción requerida:", err);
             });
         }
     }
 }
+
+
 // ======================================================
-// OBTENER STREAM DAILYMOTION COMPATIBLE CON 720P / TIZEN
+// OBTENER STREAM DAILYMOTION
 // ======================================================
 
 function obtenerStreamDailymotion(videoId) {
-    if (!videoId) {
-        console.error("ID de Dailymotion no válido.");
-        return;
-    }
+    if (!videoId) return;
 
-    console.log("Procesando señal Dailymotion:", videoId);
+    var idxSolicitado = indiceReproduciendo;
+    ultimoVideoIdDailymotion = videoId;
 
     var metadataUrl = "https://www.dailymotion.com/player/metadata/video/" + videoId + "?t=" + new Date().getTime();
 
     fetch(metadataUrl, { cache: "no-store" })
-        .then(function (response) {
-            return response.json();
-        })
+        .then(function (res) { return res.json(); })
         .then(function (data) {
+            if (idxSolicitado !== indiceReproduciendo) return;
+
             var masterM3u8Url = null;
 
-            // Extraer la URL principal de la respuesta de metadatos
             if (data && data.qualities && data.qualities.auto && data.qualities.auto.length > 0) {
                 masterM3u8Url = data.qualities.auto[0].url;
-            } else if (data && data.qualities) {
-                var keys = Object.keys(data.qualities);
-                for (var k = 0; k < keys.length; k++) {
-                    var q = data.qualities[keys[k]];
-                    if (Array.isArray(q) && q.length > 0 && q[0].url) {
-                        masterM3u8Url = q[0].url;
-                        break;
-                    }
-                }
             }
 
             if (!masterM3u8Url) {
-                console.error("No se encontraron enlaces de video para el ID:", videoId);
+                console.error("No se encontró masterM3u8Url para:", videoId);
                 return;
             }
 
-            // Descargar el manifiesto máster desde la TV para parsear la variante HLS adecuada
-            return fetch(masterM3u8Url, { cache: "no-store" })
-                .then(function (m3uRes) {
-                    return m3uRes.text();
-                })
-                .then(function (m3uText) {
-                    var lines = m3uText.split("\n");
-                    var finalUrl = "";
+            if (masterM3u8Url.indexOf("#") !== -1) {
+                masterM3u8Url = masterM3u8Url.split("#")[0];
+            }
 
-                    // Buscar primero sub-variantes que contengan sec2(...) o URLs absolutas de CDN
-                    for (var i = 0; i < lines.length; i++) {
-                        var line = lines[i].trim();
-
-                        // Omitir líneas vacías y comentarios de M3U8
-                        if (line.length === 0 || line.indexOf("#") === 0) {
-                            continue;
-                        }
-
-                        if (line.indexOf("http") === 0 || line.indexOf("sec2(") !== -1) {
-                            finalUrl = line;
-                            // Preferir la variante con el token de seguridad activo
-                            if (line.indexOf("sec2(") !== -1) {
-                                break;
-                            }
-                        }
-                    }
-
-                    // Si no se encuentra variante interna, se utiliza la URL máster directa
-                    if (!finalUrl) {
-                        finalUrl = masterM3u8Url;
-                    }
-
-                    // Limpieza crítica para Tizen AVPlay: eliminar querystrings o fragmentos #cell=
-                    if (finalUrl.indexOf("#") !== -1) {
-                        finalUrl = finalUrl.split("#")[0];
-                    }
-
-                    console.log("URL resuelta para canal " + videoId + ":", finalUrl);
-                    lanzarAVPlay(finalUrl);
-                });
+            ultimoMasterDailymotion = masterM3u8Url;
+            console.log("Master URL para AVPlay:", masterM3u8Url);
+            lanzarAVPlay(masterM3u8Url, "", { esFallbackLocal: false, idxOrigen: idxSolicitado });
         })
         .catch(function (err) {
-            console.error("Error al procesar el canal de Dailymotion:", err);
+            console.error("Error Dailymotion:", err);
         });
 }
 
+
 // ======================================================
-// ACTUALIZAR PROGRAMA EN VIVO (Corregido con índice activo)
+// ACTUALIZAR PROGRAMA EN VIVO
 // ======================================================
 
 function actualizarProgramaEnVivo(nuevoPrograma) {
     if (!nuevoPrograma) return;
 
-    // CORREGIDO: Usamos indiceReproduciendo en lugar de indiceSeleccionado
     if (listaCanales[indiceReproduciendo]) {
         listaCanales[indiceReproduciendo].programa = nuevoPrograma;
     }
@@ -1251,6 +989,8 @@ function actualizarProgramaEnVivo(nuevoPrograma) {
 
     console.log("Metadatos en vivo detectados:", nuevoPrograma);
 }
+
+
 // ======================================================
 // CONSULTAR PROGRAMA ACTUAL AL SERVIDOR EPG
 // ======================================================
@@ -1258,7 +998,6 @@ function actualizarProgramaEnVivo(nuevoPrograma) {
 function obtenerProgramaActualParaCanal(urlCanal) {
     var requestId = ++currentEpgRequestId;
     var canalTarget = indiceReproduciendo;
-
     var urlServidorEPG = "https://proxy-dailymotion-tv.onrender.com/api/epg?url=" + encodeURIComponent(urlCanal);
 
     if (listaCanales[canalTarget]) {
@@ -1267,45 +1006,26 @@ function obtenerProgramaActualParaCanal(urlCanal) {
     }
 
     fetch(urlServidorEPG)
-        .then(function (response) {
-            return response.json();
-        })
+        .then(function (response) { return response.json(); })
         .then(function (data) {
-            if (requestId !== currentEpgRequestId) {
-                return;
-            }
+            if (requestId !== currentEpgRequestId) return;
 
-            // Datos del programa actual
             var nombrePrograma = (data && data.programa) ? data.programa : "Transmisión en vivo";
             var horaInicio = (data && data.inicio) ? data.inicio : "";
             var horaFin = (data && data.fin) ? data.fin : "";
-
-            // Datos del siguiente programa
             var sigPrograma = (data && data.siguientePrograma) ? data.siguientePrograma : "";
             var sigInicio = (data && data.siguienteInicio) ? data.siguienteInicio : "";
 
-            // Horario estricto del programa ACTUAL
-            var horarioActualTexto = "";
-            if (horaInicio && horaFin) {
-                horarioActualTexto = horaInicio + " - " + horaFin;
-            }
-
-            // Texto limpio para el próximo programa
-            var siguienteTexto = "";
-            if (sigPrograma) {
-                siguienteTexto = sigPrograma + (sigInicio ? " (" + sigInicio + ")" : "");
-            }
+            var horarioActualTexto = (horaInicio && horaFin) ? (horaInicio + " - " + horaFin) : "";
+            var siguienteTexto = sigPrograma ? (sigPrograma + (sigInicio ? " (" + sigInicio + ")" : "")) : "";
 
             if (listaCanales[canalTarget]) {
-                // Guardamos los valores de forma limpia en el objeto del canal
                 listaCanales[canalTarget].programa = nombrePrograma;
                 listaCanales[canalTarget].horario = horarioActualTexto;
                 listaCanales[canalTarget].siguiente = siguienteTexto;
 
                 var canal = listaCanales[canalTarget];
-
                 if (canalTarget === indiceReproduciendo) {
-                    // Pasamos el programa actual, su horario real y el texto del siguiente programa por separado
                     mostrarOSD(canalTarget + 1, canal.nombre, nombrePrograma, horarioActualTexto, canal.siguiente);
                 }
             }
@@ -1319,13 +1039,217 @@ function obtenerProgramaActualParaCanal(urlCanal) {
             }
         });
 }
+
 async function cargarEPG(urlCanal) {
     try {
-        const response = await fetch(`https://proxy-dailymotion-tv.onrender.com/api/epg?url=${encodeURIComponent(urlCanal)}`);
+        const response = await fetch("https://proxy-dailymotion-tv.onrender.com/api/epg?url=" + encodeURIComponent(urlCanal));
         const data = await response.json();
-        // Actualizar el texto del OSD / cartel de información en la TV
-        document.getElementById('info-programa').innerText = data.programa;
+        var el = document.getElementById("info-programa");
+        if (el) {
+            el.innerText = data.programa;
+        }
     } catch (error) {
         console.error("Error al cargar EPG:", error);
     }
+}
+
+
+// ======================================================
+// CONSOLA EN PANTALLA PARA PRUEBAS EN TIZEN (SIN PC)
+// ======================================================
+
+var debugConsoleVisible = true;
+var debugLogBuffer = [];
+var MAX_DEBUG_LOGS = 45;
+
+function crearConsolaEnPantalla() {
+    if (document.getElementById("tv-debug-console")) {
+        return;
+    }
+
+    var box = document.createElement("div");
+    box.id = "tv-debug-console";
+    box.style.cssText = [
+        "position:fixed",
+        "left:24px",
+        "bottom:24px",
+        "width:920px",
+        "max-width:calc(100vw - 48px)",
+        "max-height:320px",
+        "overflow:hidden",
+        "background:rgba(10,12,16,0.88)",
+        "color:#e5e7eb",
+        "border:1px solid rgba(255,255,255,0.22)",
+        "border-radius:8px",
+        "padding:10px 14px",
+        "font-family:Consolas,monospace",
+        "font-size:15px",
+        "line-height:1.35",
+        "z-index:99999",
+        "pointer-events:none",
+        "white-space:pre-wrap",
+        "word-break:break-all"
+    ].join(";");
+
+    document.body.appendChild(box);
+    renderizarConsolaEnPantalla();
+}
+
+function formatearArgumentoDebug(arg) {
+    if (arg === null) return "null";
+    if (arg === undefined) return "undefined";
+    if (typeof arg === "string") return arg;
+    try {
+        return JSON.stringify(arg);
+    } catch (e) {
+        return String(arg);
+    }
+}
+
+function pushDebugLog(nivel, args) {
+    var ahora = new Date();
+    var hora = ahora.toTimeString().split(" ")[0];
+    var texto = Array.prototype.slice.call(args).map(formatearArgumentoDebug).join(" ");
+
+    texto = texto.replace(/(sec=)[^&]+/g, "$1***").replace(/(dmV1st=)[^&]+/g, "$1***");
+
+    if (!Array.isArray(debugLogBuffer)) {
+        debugLogBuffer = [];
+    }
+
+    debugLogBuffer.push("[" + hora + "] [" + nivel + "] " + texto);
+    if (debugLogBuffer.length > MAX_DEBUG_LOGS) {
+        debugLogBuffer.shift();
+    }
+    renderizarConsolaEnPantalla();
+}
+
+function renderizarConsolaEnPantalla() {
+    var box = document.getElementById("tv-debug-console");
+    if (!box) return;
+    box.style.display = debugConsoleVisible ? "block" : "none";
+    var logs = Array.isArray(debugLogBuffer) ? debugLogBuffer : [];
+    box.textContent = logs.slice(-14).join("\n");
+}
+
+function toggleConsolaEnPantalla() {
+    debugConsoleVisible = !debugConsoleVisible;
+    renderizarConsolaEnPantalla();
+}
+
+(function instalarHookConsolaTV() {
+    var origLog = console.log.bind(console);
+    var origWarn = console.warn.bind(console);
+    var origError = console.error.bind(console);
+
+    console.log = function () {
+        origLog.apply(console, arguments);
+        pushDebugLog("LOG", arguments);
+    };
+
+    console.warn = function () {
+        origWarn.apply(console, arguments);
+        pushDebugLog("WARN", arguments);
+    };
+
+    console.error = function () {
+        origError.apply(console, arguments);
+        pushDebugLog("ERR", arguments);
+    };
+
+    window.addEventListener("error", function (ev) {
+        pushDebugLog("WIN_ERR", [ev.message, (ev.filename || "") + ":" + (ev.lineno || 0)]);
+    });
+
+    window.addEventListener("unhandledrejection", function (ev) {
+        pushDebugLog("PROMISE", [ev.reason]);
+    });
+})();
+
+function logEstadoAVPlay(etiqueta) {
+    if (typeof webapis === "undefined" || !webapis.avplay) {
+        console.log(etiqueta || "AVPlay", "no disponible (modo PC)");
+        return;
+    }
+    try {
+        var estado = webapis.avplay.getState();
+        var tracks = webapis.avplay.getTotalTrackInfo() || [];
+        var resumenTracks = tracks.map(function (t) {
+            return t.type + "#" + t.index + ":" + (t.extra_info || "");
+        });
+        console.log(etiqueta || "AVPlay", "state=" + estado, "tracks=" + resumenTracks.join(" | "));
+    } catch (e) {
+        console.error("getTotalTrackInfo error:", JSON.stringify(e));
+    }
+}
+
+var fallbackDailymotionUsados = {};
+
+function extraerVariantesLocalDesdeM3U8(textoM3U8, baseUrl) {
+    if (!textoM3U8) return { videoUrl: null, audioUrl: null };
+    var lineas = textoM3U8.split(/\r?\n/);
+    var mejorVariante = null;
+    var audioUri = null;
+
+    for (var i = 0; i < lineas.length; i++) {
+        var linea = lineas[i].trim();
+        if (linea.indexOf("#EXT-X-MEDIA:") === 0 && linea.indexOf("TYPE=AUDIO") !== -1) {
+            var matchUri = linea.match(/URI="([^"]+)"/);
+            if (matchUri && matchUri[1] && !audioUri) {
+                audioUri = matchUri[1];
+            }
+        } else if (linea.indexOf("#EXT-X-STREAM-INF:") === 0) {
+            var siguiente = (lineas[i + 1] || "").trim();
+            if (siguiente && siguiente.indexOf("#") !== 0) {
+                if (!mejorVariante || linea.indexOf("720") !== -1 || linea.indexOf("480") !== -1) {
+                    mejorVariante = siguiente;
+                }
+            }
+        }
+    }
+
+    function resolver(u) {
+        if (!u) return null;
+        try { return new URL(u, baseUrl).href; } catch (e) { return u; }
+    }
+
+    return {
+        videoUrl: resolver(mejorVariante),
+        audioUrl: resolver(audioUri)
+    };
+}
+
+function reintentarDailymotionLocal(urlFallida, reintentoHecho, idxEsperado) {
+    if (reintentoHecho) return;
+    if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
+    if (!urlFallida || urlFallida.indexOf("cdndirector.dailymotion.com") === -1) return;
+
+    var clave = String(idxEsperado) + "|" + urlFallida.split("?")[0];
+    if (fallbackDailymotionUsados[clave]) return;
+    fallbackDailymotionUsados[clave] = true;
+
+    console.warn("Fallback local DM: leyendo manifiesto desde la app...");
+
+    fetch(urlFallida, { cache: "no-store" })
+        .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.text();
+        })
+        .then(function (m3u8Text) {
+            if (typeof idxEsperado === "number" && idxEsperado !== indiceReproduciendo) return;
+            var variantes = extraerVariantesLocalDesdeM3U8(m3u8Text, urlFallida);
+            console.log("Fallback DM audioUrl:", variantes.audioUrl || "ninguna");
+            if (!variantes.videoUrl) {
+                console.error("Fallback local DM: sin variante de video");
+                return;
+            }
+            lanzarAVPlay(variantes.videoUrl, "", {
+                esFallbackLocal: true,
+                idxOrigen: idxEsperado,
+                audioUrlRespaldo: variantes.audioUrl
+            });
+        })
+        .catch(function (err) {
+            console.error("Fallback local DM falló:", err);
+        });
 }
